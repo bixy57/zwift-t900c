@@ -363,6 +363,65 @@
       margin-bottom: 10px;
     }
 
+    /* Barre live FC + vitesse */
+    .live-bar {
+      position: sticky;
+      top: 52px;
+      z-index: 15;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 1fr;
+      gap: 6px;
+      align-items: stretch;
+      background: rgba(11, 17, 32, 0.96);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px;
+      backdrop-filter: blur(6px);
+    }
+    .live-cell {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+    }
+    .live-top { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+    .live-val { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .live-unit { font-size: 0.68rem; color: var(--muted); font-weight: 700; }
+    .live-sub { font-size: 0.66rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hr-gauge { height: 5px; border-radius: 3px; margin-top: 3px; background: linear-gradient(90deg, #64748b 0 50%, #38bdf8 50% 60%, #22c55e 60% 70%, #facc15 70% 80%, #f97316 80% 90%, #ef4444 90% 100%); position: relative; }
+    .hr-gauge i { position: absolute; top: -3px; width: 3px; height: 11px; background: #fff; border-radius: 2px; left: 0; transition: left 0.4s; box-shadow: 0 0 4px #000; }
+    .hr-heart { color: #ef4444; }
+    .hr-heart.beat { animation: beat 0.9s infinite; display: inline-block; }
+    @keyframes beat { 0%,100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } }
+    #liveSpark { width: 100%; height: 34px; display: block; }
+    .hr-btn { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; border-radius: 999px; padding: 8px 11px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+    .hr-btn.connected { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
+
+    /* Liste de parcours */
+    .route-list { display: flex; flex-direction: column; gap: 8px; }
+    .route-item { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
+    .route-item:active { transform: scale(0.99); }
+    .route-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .route-name { font-weight: 700; font-size: 0.86rem; }
+    .route-meta { font-size: 0.72rem; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    .route-tag { font-size: 0.64rem; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: var(--panel-light); color: var(--cyan); white-space: nowrap; }
+    .route-tag.trail { color: #fbbf24; }
+    .pace-input { display: flex; gap: 6px; align-items: center; }
+    .pace-input input { width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
+
+    .ble-btn, .hr-btn { white-space: nowrap; }
+    @media (max-width: 440px) {
+      header { padding: 8px 10px; }
+      .brand { font-size: 0.9rem; gap: 5px; }
+      .brand small { display: none; }
+      .ble-btn { padding: 7px 10px; font-size: 0.76rem; }
+      .hr-btn { padding: 7px 9px; font-size: 0.76rem; }
+      .live-val { font-size: 1.25rem; }
+    }
+
     /* Landscape optimization for Pixel Fold / phone */
     @media (min-width: 740px) {
       #worldCanvas { height: 260px; }
@@ -374,11 +433,29 @@
 
 <header>
   <div class="brand">🏃 <span>ZWIFT</span> PERSO <small style="color:var(--muted);font-weight:600;font-size:0.72rem;">T900C</small></div>
+  <div style="display:flex;gap:6px;align-items:center;">
+  <button id="hrBtn" class="hr-btn" onclick="toggleHR()" title="Connecter une ceinture cardio Bluetooth">❤ <span id="hrBtnText">FC</span></button>
   <button id="bleBtn" class="ble-btn" onclick="toggleBLE()">
     <span class="dot"></span>
     <span id="bleBtnText">Connecter T900C</span>
   </button>
+  </div>
 </header>
+
+<div class="live-bar" id="liveBar">
+  <div class="live-cell">
+    <div class="live-top"><span id="hrHeart" class="hr-heart">❤</span><span class="live-val" id="liveHR">--</span><span class="live-unit">bpm</span></div>
+    <div class="hr-gauge"><i id="hrGaugeMark"></i></div>
+    <div class="live-sub" id="liveHRSub">Pas de FC</div>
+  </div>
+  <div class="live-cell">
+    <div class="live-top"><span class="live-val val-orange" id="liveSpeed">0.0</span><span class="live-unit">km/h</span></div>
+    <div class="live-sub"><strong id="livePace" style="color:var(--text);">--:--</strong> /km</div>
+  </div>
+  <div class="live-cell" style="padding:2px 4px;">
+    <canvas id="liveSpark"></canvas>
+  </div>
+</div>
 
 <nav class="tabs">
   <button class="active" onclick="switchTab('run', this)">Course</button>
@@ -445,15 +522,29 @@
           <span id="simSpeedLabel">0.0 km/h</span>
         </div>
         <div class="btn-row" style="margin-bottom:8px;">
-          <button class="btn btn-sm" onclick="setSimSpeed(5.0)">Marche 5</button>
-          <button class="btn btn-sm" onclick="setSimSpeed(9.5)">Footing 9.5</button>
-          <button class="btn btn-sm" onclick="setSimSpeed(12.0)">Seuil 12</button>
-          <button class="btn btn-sm" onclick="setSimSpeed(15.0)">Rapide 15</button>
+          <button class="btn btn-sm" onclick="setSimSpeed(5.0)">Marche 5<br><small>12:00/km</small></button>
+          <button class="btn btn-sm" onclick="setSimSpeed(9.5)">Footing 9.5<br><small>6:19/km</small></button>
+          <button class="btn btn-sm" onclick="setSimSpeed(12.0)">Seuil 12<br><small>5:00/km</small></button>
+          <button class="btn btn-sm" onclick="setSimSpeed(15.0)">Rapide 15<br><small>4:00/km</small></button>
         </div>
-        <div class="btn-row">
+        <div class="btn-row" style="margin-bottom:8px;">
           <button class="btn btn-sm" onclick="adjustSimSpeed(-0.5)">- 0.5 km/h</button>
           <button class="btn btn-sm" onclick="adjustSimSpeed(0.5)">+ 0.5 km/h</button>
           <button class="btn btn-sm" onclick="setSimSpeed(0)">Stop (0)</button>
+        </div>
+
+        <div class="control-label" style="margin-top:4px;">
+          <span>Allure cible (min/km)</span>
+          <span id="paceTargetLabel">--:-- /km</span>
+        </div>
+        <div class="btn-row" style="margin-bottom:8px;" id="pacePresets"></div>
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="adjustPace(10)">+10 s/km<br><small>plus lent</small></button>
+          <button class="btn btn-sm" onclick="adjustPace(-10)">−10 s/km<br><small>plus vite</small></button>
+          <div class="pace-input" style="flex:1.4;">
+            <input type="text" id="paceInput" inputmode="numeric" placeholder="5:30" maxlength="5" />
+            <button class="btn btn-sm btn-primary" onclick="applyPaceInput()">OK</button>
+          </div>
         </div>
       </div>
     </div>
@@ -461,6 +552,21 @@
 
   <!-- TAB 2: PARCOURS -->
   <section id="tab-routes" class="tab-pane">
+    <div class="card">
+      <h3>Autour de Cuvry (57420)</h3>
+      <div class="route-list" id="routesCuvry"></div>
+    </div>
+
+    <div class="card">
+      <h3>Courses mythiques de Moselle</h3>
+      <div class="route-list" id="routesMoselle"></div>
+      <p style="font-size:0.72rem;color:var(--muted);margin:10px 0 0 0;line-height:1.45;">
+        Altitudes réelles IGN (RGE ALTI) mesurées le long d'un tracé reconstitué par points de passage : ce ne sont pas les tracés officiels, les profils sont des approximations.
+        Quand le téléphone est en ligne, l'app demande en plus à l'IGN un profil détaillé (un point tous les ~100 m) et le garde en mémoire.
+        Pour le vrai tracé d'une course, importez son GPX plus bas. Les descentes sont ramenées à 0 % et les montées plafonnées à 10 % (limites du T900C).
+      </p>
+    </div>
+
     <div class="card">
       <h3>Générateur automatique de parcours</h3>
       <div class="form-grid">
@@ -522,6 +628,10 @@
       <div class="toggle-row">
         <span>Pilotage auto de l'inclinaison selon le parcours</span>
         <input type="checkbox" id="autoInclineToggle" checked style="width:20px;height:20px;accent-color:var(--accent);" />
+      </div>
+      <div class="toggle-row">
+        <span>FC max (pour les zones cardio)</span>
+        <input type="number" id="hrMaxInput" min="120" max="230" step="1" style="width:90px;" onchange="saveHRMax()" />
       </div>
       <div class="toggle-row">
         <span>Service UART : <code style="color:var(--cyan);font-size:0.74rem;">49535343-fe7d-...</code></span>
@@ -678,8 +788,11 @@
     document.getElementById('routeSummary').innerHTML =
       `<strong>${route.name}</strong><br>` +
       `Distance : ${(route.totalM / 1000).toFixed(2)} km • Dénivelé + estimé : ${route.totalGainM} m • Pente max : ${maxGrade.toFixed(1)}%<br>` +
-      `Nombre de segments : ${route.segments.length}`;
+      `Nombre de segments : ${route.segments.length}` +
+      (route.source ? `<br><em>${route.source}</em>` : '') +
+      (route.info ? `<br>${route.info}` : '');
     resetSession();
+    if (typeof renderRouteLists === 'function') renderRouteLists();
   }
 
   function generateAndLoadRoute() {
@@ -751,6 +864,195 @@
       }
     };
     reader.readAsText(file);
+  }
+
+
+  /* =========================================================
+     3b. PARCOURS RÉELS : CUVRY & COURSES DE MOSELLE
+     Points de passage (lat, lon, altitude IGN RGE ALTI relevée en déc. 2026).
+     Les tracés sont reconstitués (pas les GPX officiels) : la distance est
+     ramenée à la distance officielle, les altitudes aux points sont réelles.
+     ========================================================= */
+  const REAL_ROUTES = [
+    { id: 'cuvry10', group: 'cuvry', km: 10, tag: 'Route',
+      name: '10 km de Cuvry (boucle Pournoy / Coin-lès-Cuvry)',
+      info: 'Course de mi-juillet. Boucle reconstituée par Pournoy-la-Chétive et Coin-lès-Cuvry, petite bosse au sud du village.',
+      wp: [[49.0429,6.1588,173.9],[49.0350,6.1560,191.3],[49.0250,6.1540,176.5],[49.0171,6.1526,185.8],[49.0200,6.1650,174.8],[49.0300,6.1720,172.7],[49.0401,6.1766,172.3],[49.0420,6.1680,172.6],[49.0429,6.1588,173.9]] },
+    { id: 'fey', group: 'cuvry', km: 12, tag: 'Côtes',
+      name: 'Cuvry → Fey → Augny → Marly',
+      info: 'Montée vers Fey et les côtes de Moselle (~245 m), retour par Augny et la vallée de la Seille.',
+      wp: [[49.0429,6.1588,173.9],[49.0420,6.1450,177.8],[49.0400,6.1300,192.1],[49.0390,6.1150,204.0],[49.0380,6.1000,243.3],[49.0480,6.1050,227.2],[49.0570,6.1150,206.8],[49.0600,6.1200,198.9],[49.0640,6.1400,174.3],[49.0640,6.1550,169.1],[49.0540,6.1580,170.4],[49.0429,6.1588,173.9]] },
+    { id: 'marlienne', group: 'cuvry', km: 10, tag: 'Route',
+      name: 'La Marlienne (Marly, bords de Seille)',
+      info: 'Course de novembre : boucle plate le long de la Seille, une côte à ~2 km de l’arrivée.',
+      wp: [[49.0640,6.1550,169.1],[49.0600,6.1620,171.7],[49.0540,6.1650,184.3],[49.0480,6.1640,171.4],[49.0430,6.1620,173.0],[49.0500,6.1580,170.2],[49.0580,6.1520,169.8],[49.0660,6.1450,172.1],[49.0720,6.1480,175.2],[49.0700,6.1550,169.1],[49.0640,6.1550,169.1]] },
+    { id: 'cuvrymetz', group: 'cuvry', km: 11, tag: 'Route',
+      name: 'Cuvry → Cathédrale de Metz',
+      info: 'Aller simple par Marly, Montigny-lès-Metz et le stade Saint-Symphorien jusqu’à la cathédrale.',
+      wp: [[49.0429,6.1588,173.9],[49.0540,6.1580,170.4],[49.0640,6.1550,169.1],[49.0760,6.1560,168.6],[49.0880,6.1560,187.3],[49.1005,6.1560,185.9],[49.1098,6.1597,167.6],[49.1150,6.1680,176.9],[49.1203,6.1757,178.0]] },
+    { id: 'metzmarathon', group: 'moselle', km: 42.195, tag: 'Marathon',
+      name: 'Marathon Metz Mirabelle (Euro Marathon Metz)',
+      info: 'Octobre. Boucle unique, ~155 m D+ officiels : cathédrale, Saint-Symphorien, quartiers est (Grigy, Borny, Vallières) et bords de Moselle.',
+      wp: [[49.1176,6.1714,182.5],[49.1203,6.1757,178.0],[49.1150,6.1800,170.0],[49.1098,6.1597,167.6],[49.1005,6.1540,183.3],[49.0880,6.1520,188.6],[49.0760,6.1540,170.8],[49.0640,6.1550,169.1],[49.0700,6.1700,177.6],[49.0880,6.1870,175.1],[49.1000,6.2150,201.8],[49.1130,6.2200,200.7],[49.1300,6.2150,232.4],[49.1330,6.2000,166.5],[49.1400,6.1800,165.7],[49.1500,6.1500,171.1],[49.1400,6.1550,166.5],[49.1270,6.1580,166.4],[49.1176,6.1714,182.5]] },
+    { id: 'metzsemi', group: 'moselle', km: 21.0975, tag: 'Semi',
+      name: 'Semi-marathon de Metz (Euro Marathon)',
+      info: 'Octobre, même week-end que le marathon. Version courte : centre, Montigny, Marly et retour par la Moselle.',
+      wp: [[49.1176,6.1714,182.5],[49.1203,6.1757,178.0],[49.1150,6.1800,170.0],[49.1098,6.1597,167.6],[49.1005,6.1540,183.3],[49.0880,6.1520,188.6],[49.0760,6.1540,170.8],[49.0640,6.1550,169.1],[49.0700,6.1700,177.6],[49.0880,6.1870,175.1],[49.1098,6.1597,167.6],[49.1270,6.1580,166.4],[49.1176,6.1714,182.5]] },
+    { id: 'thionville', group: 'moselle', km: 21.0975, tag: 'Semi',
+      name: 'Semi-marathon de Thionville',
+      info: 'Course très roulante le long de la Moselle (aller-retour reconstitué vers Uckange), quasi plate.',
+      wp: [[49.3580,6.1680,156.1],[49.3450,6.1700,149.8],[49.3300,6.1650,156.6],[49.3170,6.1600,156.8],[49.3050,6.1550,157.1],[49.3170,6.1600,156.8],[49.3300,6.1650,156.6],[49.3450,6.1700,149.8],[49.3580,6.1680,156.1]] },
+    { id: 'stquentin', group: 'moselle', km: 21, tag: 'Trail',
+      name: 'Trail du Saint-Quentin (Metz, 21 km)',
+      info: 'Le trail des Messins : du centre de Metz au plateau du Mont Saint-Quentin (~340 m), Plappeville et Lorry, retour en ville.',
+      wp: [[49.1176,6.1714,182.5],[49.1150,6.1500,166.7],[49.1150,6.1380,167.4],[49.1100,6.1250,168.3],[49.1150,6.1150,256.1],[49.1200,6.1050,264.7],[49.1310,6.1150,341.1],[49.1310,6.1280,214.2],[49.1450,6.1250,228.9],[49.1380,6.1400,196.7],[49.1270,6.1580,166.4],[49.1176,6.1714,182.5]] },
+    { id: 'dabo', group: 'moselle', km: 19, tag: 'Trail',
+      name: 'Trail de Dabo (Vosges mosellanes, 19 km)',
+      info: 'Le relief de la Moselle : Dabo, rocher et forêts vers La Hoube (~675 m). Le profil détaillé IGN fait ressortir les rampes, plafonnées à 10 %.',
+      wp: [[48.6530,7.2360,466.4],[48.6570,7.2510,545.4],[48.6450,7.2600,545.3],[48.6330,7.2680,676.7],[48.6250,7.2500,619.0],[48.6350,7.2300,476.9],[48.6450,7.2250,477.6],[48.6530,7.2360,466.4]] }
+  ];
+
+  // Construit un parcours depuis une liste [distance naturelle (m), altitude] en le ramenant à la distance officielle.
+  function buildRouteFromProfile(def, profile, detail) {
+    const natTotal = profile[profile.length - 1][0] || 1;
+    const totalM = def.km * 1000;
+    const scale = totalM / natTotal;
+    const stepM = 100;
+    const eleAt = d => {
+      const nd = d / scale;
+      let i = 1;
+      while (i < profile.length - 1 && profile[i][0] < nd) i++;
+      const a = profile[i - 1], b = profile[i];
+      const f = b[0] > a[0] ? Math.min(1, Math.max(0, (nd - a[0]) / (b[0] - a[0]))) : 0;
+      return a[1] + (b[1] - a[1]) * f;
+    };
+    // Lissage sur ~300 m pour éviter les à-coups d'inclinaison
+    const raw = [];
+    for (let d = 0; d <= totalM + 0.1; d += stepM) raw.push({ d: Math.min(d, totalM), e: eleAt(Math.min(d, totalM)) });
+    const sm = raw.map((p, i) => {
+      const lo = Math.max(0, i - 1), hi = Math.min(raw.length - 1, i + 1);
+      let sum = 0; for (let k = lo; k <= hi; k++) sum += raw[k].e;
+      return { d: p.d, e: sum / (hi - lo + 1) };
+    });
+    const segments = [];
+    let gain = 0;
+    sm.forEach((p, i) => {
+      let grade = 0;
+      if (i > 0) {
+        const dd = p.d - sm[i - 1].d;
+        const dh = p.e - sm[i - 1].e;
+        if (dh > 0) gain += dh;
+        grade = dd > 0 ? Math.max(0, Math.min(10, Math.round((dh / dd) * 100 * 2) / 2)) : 0;
+      }
+      segments.push({ distM: p.d, grade, elev: p.e });
+    });
+    return {
+      id: def.id,
+      name: def.name,
+      totalM,
+      totalGainM: Math.round(gain),
+      segments,
+      source: detail ? 'Profil IGN détaillé (~100 m), tracé approximatif' : 'Altitudes IGN aux points de passage, tracé approximatif',
+      info: def.info
+    };
+  }
+
+  function waypointProfile(def) {
+    const prof = [[0, def.wp[0][2]]];
+    let d = 0;
+    for (let i = 1; i < def.wp.length; i++) {
+      d += haversineM(def.wp[i-1][0], def.wp[i-1][1], def.wp[i][0], def.wp[i][1]);
+      prof.push([d, def.wp[i][2]]);
+    }
+    return prof;
+  }
+
+  const IGN_CACHE_KEY = 'zwift_t900c_ign_profiles_v1';
+  function getIGNCache() { try { return JSON.parse(localStorage.getItem(IGN_CACHE_KEY) || '{}'); } catch { return {}; } }
+
+  // Profil détaillé : on échantillonne le tracé tous les ~100 m et on demande les altitudes à l'IGN (Géoplateforme).
+  async function fetchIGNProfile(def) {
+    const cache = getIGNCache();
+    if (cache[def.id]) return cache[def.id];
+    const pts = [];
+    let natTotal = 0;
+    for (let i = 1; i < def.wp.length; i++) natTotal += haversineM(def.wp[i-1][0], def.wp[i-1][1], def.wp[i][0], def.wp[i][1]);
+    const n = Math.min(400, Math.max(20, Math.round((def.km * 1000) / 100)));
+    let legStart = 0, li = 1;
+    let legLen = haversineM(def.wp[0][0], def.wp[0][1], def.wp[1][0], def.wp[1][1]);
+    for (let k = 0; k <= n; k++) {
+      const d = natTotal * k / n;
+      while (li < def.wp.length - 1 && d > legStart + legLen) {
+        legStart += legLen; li++;
+        legLen = haversineM(def.wp[li-1][0], def.wp[li-1][1], def.wp[li][0], def.wp[li][1]);
+      }
+      const f = legLen > 0 ? Math.min(1, (d - legStart) / legLen) : 0;
+      const a = def.wp[li-1], b = def.wp[li];
+      pts.push({ d, lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f });
+    }
+    const out = [];
+    for (let i = 0; i < pts.length; i += 100) {
+      const chunk = pts.slice(i, i + 100);
+      const url = 'https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?resource=ign_rge_alti_wld&zonly=true&delimiter=,' +
+        '&lon=' + chunk.map(p => p.lon.toFixed(5)).join(',') + '&lat=' + chunk.map(p => p.lat.toFixed(5)).join(',');
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 10000);
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!res.ok) throw new Error('IGN HTTP ' + res.status);
+      const js = await res.json();
+      const z = js.elevations || [];
+      if (z.length !== chunk.length) throw new Error('réponse IGN incomplète');
+      chunk.forEach((p, j) => {
+        const e = typeof z[j] === 'number' ? z[j] : (z[j] && z[j].z);
+        if (typeof e !== 'number' || e < -100) throw new Error('altitude invalide');
+        out.push([Math.round(p.d), Math.round(e * 10) / 10]);
+      });
+    }
+    cache[def.id] = out;
+    try { localStorage.setItem(IGN_CACHE_KEY, JSON.stringify(cache)); } catch (e) {}
+    return out;
+  }
+
+  let routeLoadToken = 0;
+  async function loadRealRoute(id) {
+    const def = REAL_ROUTES.find(r => r.id === id);
+    if (!def) return;
+    const token = ++routeLoadToken;
+    const cached = getIGNCache()[id];
+    loadRoute(buildRouteFromProfile(def, cached || waypointProfile(def), !!cached));
+    renderRouteLists();
+    switchTab('run', document.querySelector('nav.tabs button'));
+    if (cached) return;
+    try {
+      const prof = await fetchIGNProfile(def);
+      // On ne remplace le profil que si la course n'a pas démarré entre-temps
+      if (token === routeLoadToken && state.route && state.route.id === id && state.distanceM < 1 && !state.running) {
+        loadRoute(buildRouteFromProfile(def, prof, true));
+        logBLE(`Profil IGN détaillé chargé pour « ${def.name} ».`);
+      }
+    } catch (e) {
+      logBLE(`Profil IGN détaillé indisponible (${e.message}) : profil aux points de passage utilisé.`);
+    }
+  }
+
+  function renderRouteLists() {
+    const activeId = state.route && state.route.id;
+    for (const [group, elId] of [['cuvry', 'routesCuvry'], ['moselle', 'routesMoselle']]) {
+      const el = document.getElementById(elId);
+      if (!el) continue;
+      el.innerHTML = REAL_ROUTES.filter(r => r.group === group).map(r => {
+        const preview = buildRouteFromProfile(r, getIGNCache()[r.id] || waypointProfile(r), false);
+        const maxG = Math.max(...preview.segments.map(s => s.grade));
+        return `<div class="route-item${r.id === activeId ? ' active' : ''}" onclick="loadRealRoute('${r.id}')">
+          <div>
+            <div class="route-name">${r.name}</div>
+            <div class="route-meta">${r.km.toFixed(r.km % 1 ? 1 : 0)} km • ~${preview.totalGainM} m D+ (profil) • pente max ${maxG.toFixed(1)} %<br>${r.info}</div>
+          </div>
+          <span class="route-tag${r.tag === 'Trail' || r.tag === 'Côtes' ? ' trail' : ''}">${r.tag}</span>
+        </div>`;
+      }).join('');
+    }
   }
 
   function getGradeAtDistance(distM) {
@@ -911,6 +1213,7 @@
     if (km < 10) { const v = Math.round(km * 100); d[7] = (v >> 8) & 0xFF; d[8] = v & 0xFF; d[9] = 0x02; }
     else if (km < 100) { const v = Math.round(km * 10); d[7] = (v >> 8) & 0xFF; d[8] = v & 0xFF; d[9] = 0x01; }
     else { const v = Math.round(km); d[7] = (v >> 8) & 0xFF; d[8] = v & 0xFF; d[9] = 0x00; }
+    d[12] = (currentHR() || 0) & 0xFF; // FC affichée sur la console (comme qdomyos-zwift)
     d[16] = Math.round((state.treadmillIncline || 0) * 10) & 0xFF;
     d[20] = Math.round((state.speedKmh || 0) * 10) & 0xFF;
     return withChecksum(d);
@@ -1051,6 +1354,10 @@
 
     if (val[1] !== 0xBC) return;
 
+    // FC des capteurs main (poignées) : octet 18, 0 = pas de mesure (qdomyos-zwift)
+    const gripHr = val[18];
+    if (gripHr >= 30 && gripHr <= 230) { hrState.grip = gripHr; hrState.gripAt = Date.now(); }
+
     const kmh = val[7] / 10;
     if (kmh <= 25) {
       state.speedKmh = kmh;
@@ -1061,6 +1368,162 @@
     if (inc < 0) inc = 0;
     if (inc <= 15) state.treadmillIncline = inc;
     document.getElementById('bleStateText').textContent = `Connecté · ${kmh.toFixed(1)} km/h · ${inc.toFixed(1)} %`;
+  }
+
+
+  /* =========================================================
+     4b. FREQUENCE CARDIAQUE : ceinture BLE (0x180D) + poignées du T900C
+     ========================================================= */
+  const hrState = { strap: null, strapAt: 0, grip: null, gripAt: 0, device: null, connected: false, connecting: false };
+  const HRMAX_KEY = 'zwift_t900c_hrmax';
+  function getHRMax() { const v = parseInt(localStorage.getItem(HRMAX_KEY), 10); return v >= 120 && v <= 230 ? v : 185; }
+  function saveHRMax() {
+    const v = parseInt(document.getElementById('hrMaxInput').value, 10);
+    if (v >= 120 && v <= 230) localStorage.setItem(HRMAX_KEY, String(v));
+    document.getElementById('hrMaxInput').value = getHRMax();
+  }
+
+  // Ceinture prioritaire, sinon poignées ; une valeur de plus de 5 s est ignorée
+  function currentHR() {
+    const now = Date.now();
+    if (hrState.strap && now - hrState.strapAt < 5000) return hrState.strap;
+    if (hrState.grip && now - hrState.gripAt < 5000) return hrState.grip;
+    return null;
+  }
+  function currentHRSource() {
+    const now = Date.now();
+    if (hrState.strap && now - hrState.strapAt < 5000) return 'ceinture';
+    if (hrState.grip && now - hrState.gripAt < 5000) return 'poignées';
+    return null;
+  }
+
+  function hrZone(hr) {
+    const pct = hr / getHRMax();
+    if (pct < 0.6) return { z: 1, label: 'Z1 récup', color: '#38bdf8' };
+    if (pct < 0.7) return { z: 2, label: 'Z2 endurance', color: '#22c55e' };
+    if (pct < 0.8) return { z: 3, label: 'Z3 tempo', color: '#facc15' };
+    if (pct < 0.9) return { z: 4, label: 'Z4 seuil', color: '#f97316' };
+    return { z: 5, label: 'Z5 max', color: '#ef4444' };
+  }
+
+  async function toggleHR() {
+    if (hrState.connecting) return;
+    if (hrState.connected) {
+      try { if (hrState.device && hrState.device.gatt.connected) hrState.device.gatt.disconnect(); } catch (e) {}
+      onHRDisconnected();
+      return;
+    }
+    if (!navigator.bluetooth) {
+      alert("Web Bluetooth n'est pas disponible ici. Ouvrez la page dans Chrome sur Android via un lien https://.");
+      return;
+    }
+    try {
+      logBLE('Recherche d’une ceinture cardio (service 0x180D)...');
+      const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: ['heart_rate'] }] });
+      hrState.device = dev;
+      hrState.connecting = true;
+      document.getElementById('hrBtnText').textContent = '…';
+      dev.addEventListener('gattserverdisconnected', onHRDisconnected);
+      const server = await withTimeout(dev.gatt.connect(), 12000, 'Connexion ceinture');
+      const svc = await server.getPrimaryService('heart_rate');
+      const ch = await svc.getCharacteristic('heart_rate_measurement');
+      await ch.startNotifications();
+      ch.addEventListener('characteristicvaluechanged', parseHRMeasurement);
+      hrState.connected = true;
+      hrState.connecting = false;
+      logBLE(`Ceinture cardio connectée : ${dev.name || '(sans nom)'}`);
+      updateHRButton();
+    } catch (err) {
+      hrState.connecting = false;
+      updateHRButton();
+      if (err && err.name === 'NotFoundError' && /cancel/i.test(err.message)) { logBLE('Recherche ceinture annulée.'); return; }
+      logBLE(`Erreur ceinture cardio (${err.name || 'Erreur'}) : ${err.message}`);
+      alert(`Ceinture cardio non connectée :\n${err.message}\n\nMouillez les électrodes, portez la ceinture et vérifiez qu'elle n'est pas déjà connectée à une montre ou une autre appli.`);
+    }
+  }
+
+  // Heart Rate Measurement (0x2A37) : flags bit0 = valeur sur 16 bits
+  function parseHRMeasurement(event) {
+    const dv = event.target.value;
+    if (dv.byteLength < 2) return;
+    const flags = dv.getUint8(0);
+    const hr = (flags & 0x01) ? (dv.byteLength >= 3 ? dv.getUint16(1, true) : 0) : dv.getUint8(1);
+    if (hr >= 30 && hr <= 240) { hrState.strap = hr; hrState.strapAt = Date.now(); }
+  }
+
+  function onHRDisconnected() {
+    if (hrState.connecting) return;
+    if (hrState.connected) logBLE('Ceinture cardio déconnectée.');
+    hrState.connected = false;
+    hrState.strap = null;
+    updateHRButton();
+  }
+
+  function updateHRButton() {
+    const b = document.getElementById('hrBtn');
+    b.classList.toggle('connected', hrState.connected);
+    document.getElementById('hrBtnText').textContent = hrState.connected ? 'FC OK' : 'FC';
+  }
+
+  // Historique court pour la mini-courbe de la barre (1 point / s, 3 min)
+  const liveSamples = [];
+  const session = { hrSum: 0, hrTime: 0, hrMax: 0 };
+
+  function updateLiveBar() {
+    const hr = currentHR();
+    const hrEl = document.getElementById('liveHR');
+    const sub = document.getElementById('liveHRSub');
+    const mark = document.getElementById('hrGaugeMark');
+    const heart = document.getElementById('hrHeart');
+    if (hr) {
+      const z = hrZone(hr);
+      hrEl.textContent = hr;
+      hrEl.style.color = z.color;
+      const pct = Math.round(hr / getHRMax() * 100);
+      sub.textContent = `${z.label} · ${pct} % · ${currentHRSource()}`;
+      mark.style.left = `calc(${Math.max(0, Math.min(100, (pct - 40) / 60 * 100))}% - 1px)`;
+      heart.classList.add('beat');
+      heart.style.animationDuration = `${(60 / hr).toFixed(2)}s`;
+    } else {
+      hrEl.textContent = '--';
+      hrEl.style.color = '';
+      sub.textContent = hrState.connected ? 'Ceinture : en attente…' : (bleConnected ? 'Mains sur les poignées ou ❤ FC' : 'Touchez ❤ FC (ceinture)');
+      mark.style.left = '0';
+      heart.classList.remove('beat');
+    }
+    document.getElementById('liveSpeed').textContent = state.speedKmh.toFixed(1);
+    document.getElementById('livePace').textContent = formatPace(state.speedKmh);
+  }
+
+  function drawLiveSpark() {
+    const c = document.getElementById('liveSpark');
+    const r = c.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (c.width !== Math.floor(r.width * dpr)) { c.width = Math.floor(r.width * dpr); c.height = Math.floor(r.height * dpr); }
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = r.width, H = r.height;
+    ctx.clearRect(0, 0, W, H);
+    if (liveSamples.length < 2) {
+      ctx.fillStyle = '#64748b'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('FC / vitesse (3 min)', W / 2, H / 2 + 3);
+      return;
+    }
+    const N = 180;
+    const xAt = i => W - (liveSamples.length - 1 - i) * (W / (N - 1));
+    const line = (key, min, max, color) => {
+      ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
+      let started = false;
+      liveSamples.forEach((s, i) => {
+        const v = s[key];
+        if (v == null) { started = false; return; }
+        const y = H - 2 - (Math.max(min, Math.min(max, v)) - min) / (max - min) * (H - 4);
+        if (!started) { ctx.moveTo(xAt(i), y); started = true; } else ctx.lineTo(xAt(i), y);
+      });
+      ctx.stroke();
+    };
+    line('spd', 0, 20, '#f97316');
+    line('hr', 60, getHRMax(), '#ef4444');
   }
 
   async function toggleBLE(showAll = false) {
@@ -1327,7 +1790,8 @@
       // Tapis connecté : les boutons de vitesse pilotent le vrai tapis
       if (kmh <= 0) { stopSpeedRamp(); stopDomyosTape(); state.running = false; updateRunButton(); return; }
       setTreadmillSpeed(kmh);
-      document.getElementById('simSpeedLabel').textContent = `${Math.min(22, kmh).toFixed(1)} km/h`;
+      document.getElementById('simSpeedLabel').textContent = `${Math.min(22, kmh).toFixed(1)} km/h · ${formatPace(Math.min(22, kmh))}/km`;
+      updatePaceLabel(Math.min(22, kmh));
       return;
     }
     state.simSpeedKmh = Math.max(0, Math.min(22, kmh));
@@ -1341,7 +1805,53 @@
         updateRunButton();
       }
     }
-    document.getElementById('simSpeedLabel').textContent = `${state.simSpeedKmh.toFixed(1)} km/h`;
+    document.getElementById('simSpeedLabel').textContent = `${state.simSpeedKmh.toFixed(1)} km/h · ${formatPace(state.simSpeedKmh)}/km`;
+    updatePaceLabel(state.simSpeedKmh);
+  }
+
+
+  /* Allure (min/km) <-> vitesse (km/h). Le tapis va au dixième de km/h :
+     l'allure réelle est arrondie au plus proche. */
+  const PACE_PRESETS = ['7:00', '6:30', '6:00', '5:30', '5:00', '4:30', '4:00'];
+  function parsePace(str) {
+    const m = String(str).trim().match(/^(\d{1,2})(?:[:'.,h ]?(\d{1,2}))?$/);
+    if (!m) return null;
+    const sec = parseInt(m[1], 10) * 60 + (m[2] ? parseInt(m[2], 10) : 0);
+    if (m[2] && parseInt(m[2], 10) > 59) return null;
+    return sec >= 164 && sec <= 3600 ? sec : null; // 22 km/h max -> 2:44/km
+  }
+  function paceToKmh(secPerKm) { return Math.round(3600 / secPerKm * 10) / 10; }
+  function targetSpeedForPace() { return bleConnected ? currentTargetSpeed() : state.simSpeedKmh; }
+
+  function setPace(secPerKm) {
+    const kmh = Math.max(1, Math.min(22, paceToKmh(secPerKm)));
+    setSimSpeed(kmh);
+    updatePaceLabel(kmh);
+  }
+  function updatePaceLabel(kmh) {
+    document.getElementById('paceTargetLabel').textContent = kmh > 0 ? `${formatPace(kmh)} /km = ${kmh.toFixed(1)} km/h` : '--:-- /km';
+  }
+  function adjustPace(deltaSec) {
+    const kmh = targetSpeedForPace();
+    const cur = kmh > 0.5 ? 3600 / kmh : 360;
+    let next = Math.round(cur + deltaSec);
+    // Si l'arrondi au 0,1 km/h ne change rien, on pousse d'un cran
+    let nk = paceToKmh(next);
+    if (Math.abs(nk - kmh) < 0.05) nk = Math.round((kmh + (deltaSec < 0 ? 0.1 : -0.1)) * 10) / 10;
+    setSimSpeed(Math.max(1, Math.min(22, nk)));
+    updatePaceLabel(Math.max(1, Math.min(22, nk)));
+  }
+  function applyPaceInput() {
+    const el = document.getElementById('paceInput');
+    const sec = parsePace(el.value);
+    if (!sec) { alert('Allure invalide. Exemple : 5:30 (entre 2:44 et 60:00 par km, soit 1 à 22 km/h).'); return; }
+    setPace(sec);
+    el.blur();
+  }
+  function renderPacePresets() {
+    document.getElementById('pacePresets').innerHTML = PACE_PRESETS.map(p =>
+      `<button class="btn btn-sm" onclick="setPace(${parsePace(p)})">${p}<br><small>${paceToKmh(parsePace(p)).toFixed(1)} km/h</small></button>`
+    ).join('');
   }
 
   function adjustSimSpeed(delta) {
@@ -1356,6 +1866,7 @@
     state.elapsedSec = 0;
     state.elevGainM = 0;
     state.currentGrade = 0;
+    session.hrSum = 0; session.hrTime = 0; session.hrMax = 0;
     updateRunButton();
     updateMetricsUI();
   }
@@ -1414,7 +1925,9 @@
       distKm: (state.distanceM / 1000).toFixed(2),
       timeStr: formatTime(state.elapsedSec),
       pace: formatPace(avgKmh),
-      elev: Math.round(state.elevGainM)
+      elev: Math.round(state.elevGainM),
+      hrAvg: session.hrTime > 30 ? Math.round(session.hrSum / session.hrTime) : null,
+      hrMax: session.hrMax || null
     };
     const list = getHistory();
     list.unshift(item);
@@ -1435,7 +1948,7 @@
       <div class="history-item">
         <div>
           <div class="history-title">${it.route}</div>
-          <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+</div>
+          <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+${it.hrAvg ? ` • ❤ ${it.hrAvg} moy / ${it.hrMax} max` : ''}</div>
         </div>
         <button class="btn btn-sm btn-danger" style="flex:0;min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
       </div>
@@ -1760,6 +2273,7 @@
      ========================================================= */
   let lastTs = performance.now();
   let uiAccum = 0;
+  let sampleAccum = 0;
 
   function tick(ts) {
     const dt = Math.min((ts - lastTs) / 1000, 0.2);
@@ -1774,6 +2288,9 @@
       if (state.currentGrade > 0) {
         state.elevGainM += dDist * (state.currentGrade / 100);
       }
+
+      const hrNow = currentHR();
+      if (hrNow) { session.hrSum += hrNow * dt; session.hrTime += dt; session.hrMax = Math.max(session.hrMax, hrNow); }
 
       // Animation proportionnelle à la vitesse
       state.worldOffset += mps * dt * 26;
@@ -1798,6 +2315,14 @@
     if (uiAccum >= 0.15) {
       uiAccum = 0;
       updateMetricsUI();
+      updateLiveBar();
+    }
+    sampleAccum += dt;
+    if (sampleAccum >= 1) {
+      sampleAccum = 0;
+      liveSamples.push({ hr: currentHR(), spd: state.speedKmh });
+      if (liveSamples.length > 180) liveSamples.shift();
+      drawLiveSpark();
     }
 
     drawWorld();
@@ -1818,6 +2343,15 @@
   }
 
   // Initialisation
+  function placeLiveBar() {
+    document.getElementById('liveBar').style.top = document.querySelector('header').offsetHeight + 'px';
+  }
+  window.addEventListener('resize', placeLiveBar);
+  placeLiveBar();
+  document.getElementById('hrMaxInput').value = getHRMax();
+  document.getElementById('paceInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyPaceInput(); });
+  renderPacePresets();
+  updatePaceLabel(state.simSpeedKmh);
   resizeCanvases();
   loadRoute(generateRoute(10, 'rolling'));
   renderHistory();
