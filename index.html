@@ -536,6 +536,19 @@
     </div>
 
     <div class="card">
+      <h3>Le tapis n'apparaît pas ?</h3>
+      <ul style="margin:0 0 10px 18px;font-size:0.82rem;line-height:1.5;color:var(--muted);">
+        <li>Bluetooth <strong>et</strong> Localisation activés sur le téléphone, et Chrome autorisé à utiliser « Appareils à proximité ».</li>
+        <li>Le tapis ne doit être connecté à aucune autre appli (Domyos / e-Connected, Kinomap, Zwift, nRF Connect…). Fermez-les, voire redémarrez le tapis.</li>
+        <li>La console du tapis allumée, téléphone à moins de 2 m.</li>
+        <li>Si rien ne s'affiche, utilisez le bouton ci-dessous et choisissez l'appareil qui apparaît quand le tapis est allumé (nom en « Domyos-TC-… » en général).</li>
+      </ul>
+      <div class="btn-row">
+        <button class="btn btn-sm" onclick="toggleBLE(true)">🔍 Afficher tous les appareils Bluetooth</button>
+      </div>
+    </div>
+
+    <div class="card">
       <h3>
         <span>Journal des trames Hex (BLE)</span>
         <button class="btn btn-sm" style="flex:0;" onclick="clearLog()">Vider</button>
@@ -552,6 +565,13 @@
   const BLE_SERVICE_UUID = '49535343-fe7d-4ae5-8fa9-9fafd205e455';
   const BLE_NOTIFY_UUID  = '49535343-1e4d-4bd9-ba61-23c647249616';
   const BLE_WRITE_UUID   = '49535343-8841-43f4-a8d4-ecbe34729bb3';
+  // Les Domyos récents (noms "Domyos-TC-xxxx") exposent aussi le service standard FTMS
+  const FTMS_SERVICE_UUID = 0x1826;
+  const FTMS_TREADMILL_DATA_UUID = 0x2ACD;
+  const FTMS_CONTROL_POINT_UUID = 0x2AD9;
+  const BLE_OPTIONAL_SERVICES = [BLE_SERVICE_UUID, FTMS_SERVICE_UUID, 0x180A, 0x180D];
+  let bleProtocol = null; // 'domyos' (UART) ou 'ftms'
+  let ftmsControlChar = null;
 
   let bleDevice = null;
   let bleServer = null;
@@ -816,7 +836,7 @@
   function testIncline(pct) {
     lastSentIncline = -1;
     lastInclineSentAt = 0;
-    sendDomyosIncline(pct);
+    sendIncline(pct);
   }
 
   function parseDomyosNotification(event) {
@@ -842,7 +862,7 @@
     }
   }
 
-  async function toggleBLE() {
+  async function toggleBLE(showAll = false) {
     if (bleConnected) {
       if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
       onBLEDisconnected();
@@ -855,43 +875,144 @@
     }
 
     try {
-      logBLE('Recherche du Domyos T900C...');
-      bleDevice = await navigator.bluetooth.requestDevice({
-        filters: [
-          { namePrefix: 'DOMYOS' },
-          { namePrefix: 'Domyos' },
-          { services: [BLE_SERVICE_UUID] }
-        ],
-        optionalServices: [BLE_SERVICE_UUID]
-      });
+      logBLE(showAll ? 'Recherche de TOUS les appareils Bluetooth à proximité...' : 'Recherche du Domyos T900C...');
+      const options = showAll
+        ? { acceptAllDevices: true, optionalServices: BLE_OPTIONAL_SERVICES }
+        : {
+            filters: [
+              { namePrefix: 'Domyos' },
+              { namePrefix: 'DOMYOS' },
+              { namePrefix: 'domyos' },
+              { namePrefix: 'T900' },
+              { services: [BLE_SERVICE_UUID] },
+              { services: [FTMS_SERVICE_UUID] }
+            ],
+            optionalServices: BLE_OPTIONAL_SERVICES
+          };
+      bleDevice = await navigator.bluetooth.requestDevice(options);
 
       bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
-      logBLE(`Connexion à ${bleDevice.name || 'T900C'}...`);
+      logBLE(`Connexion à ${bleDevice.name || '(appareil sans nom)'}...`);
       bleServer = await bleDevice.gatt.connect();
-      const service = await bleServer.getPrimaryService(BLE_SERVICE_UUID);
-      bleNotifyChar = await service.getCharacteristic(BLE_NOTIFY_UUID);
-      bleWriteChar = await service.getCharacteristic(BLE_WRITE_UUID);
 
-      await bleNotifyChar.startNotifications();
-      bleNotifyChar.addEventListener('characteristicvaluechanged', parseDomyosNotification);
+      // 1) Protocole Domyos historique (UART Microchip), 2) sinon FTMS standard
+      let uart = null;
+      try { uart = await bleServer.getPrimaryService(BLE_SERVICE_UUID); } catch (e) { uart = null; }
 
-      bleConnected = true;
-      updateBLEUI();
-      logBLE('Connecté ! Envoi du handshake Domyos...');
-      await sendDomyosHandshake();
+      if (uart) {
+        bleProtocol = 'domyos';
+        bleNotifyChar = await uart.getCharacteristic(BLE_NOTIFY_UUID);
+        bleWriteChar = await uart.getCharacteristic(BLE_WRITE_UUID);
+        await bleNotifyChar.startNotifications();
+        bleNotifyChar.addEventListener('characteristicvaluechanged', parseDomyosNotification);
 
-      if (pollInterval) clearInterval(pollInterval);
-      pollInterval = setInterval(() => {
-        if (bleConnected) sendDomyosPoll();
-      }, 1000);
+        bleConnected = true;
+        updateBLEUI();
+        logBLE('Connecté (protocole Domyos UART) ! Envoi du handshake...');
+        await sendDomyosHandshake();
+
+        if (pollInterval) clearInterval(pollInterval);
+        pollInterval = setInterval(() => {
+          if (bleConnected && bleProtocol === 'domyos') sendDomyosPoll();
+        }, 1000);
+      } else {
+        let ftms = null;
+        try { ftms = await bleServer.getPrimaryService(FTMS_SERVICE_UUID); } catch (e) { ftms = null; }
+        if (!ftms) {
+          await logAvailableServices();
+          throw new Error("ni le service Domyos UART ni le service FTMS n'ont été trouvés sur cet appareil. Est-ce bien le tapis ?");
+        }
+        bleProtocol = 'ftms';
+        bleNotifyChar = await ftms.getCharacteristic(FTMS_TREADMILL_DATA_UUID);
+        await bleNotifyChar.startNotifications();
+        bleNotifyChar.addEventListener('characteristicvaluechanged', parseFTMSTreadmillData);
+        try {
+          ftmsControlChar = await ftms.getCharacteristic(FTMS_CONTROL_POINT_UUID);
+          try {
+            await ftmsControlChar.startNotifications();
+            ftmsControlChar.addEventListener('characteristicvaluechanged', (ev) => {
+              logBLE(`FTMS CP ← ${toHex(new Uint8Array(ev.target.value.buffer))}`);
+            });
+          } catch (e) { /* indications non supportées : on continue */ }
+        } catch (e) {
+          ftmsControlChar = null;
+          logBLE("FTMS : pas de point de contrôle, l'inclinaison ne pourra pas être pilotée.");
+        }
+
+        bleConnected = true;
+        updateBLEUI();
+        logBLE('Connecté (protocole FTMS standard) !');
+        if (ftmsControlChar) await writeFTMS([0x00]); // demande de contrôle
+      }
 
     } catch (err) {
       logBLE(`Erreur connexion BLE : ${err.message}`);
     }
   }
 
+  async function logAvailableServices() {
+    try {
+      const services = await bleServer.getPrimaryServices();
+      logBLE('Services accessibles : ' + (services.map(s => s.uuid).join(', ') || 'aucun'));
+    } catch (e) {
+      logBLE(`Impossible de lister les services : ${e.message}`);
+    }
+  }
+
+  async function writeFTMS(arr) {
+    if (!bleConnected || !ftmsControlChar) return;
+    try {
+      const data = new Uint8Array(arr);
+      await ftmsControlChar.writeValue(data);
+      logBLE(`FTMS TX → ${toHex(data)}`);
+    } catch (e) {
+      logBLE(`Erreur FTMS TX: ${e.message}`);
+    }
+  }
+
+  // Treadmill Data (0x2ACD) : vitesse en 0,01 km/h, inclinaison en 0,1 %
+  function parseFTMSTreadmillData(event) {
+    const dv = event.target.value;
+    const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    logBLE(`RX ← ${toHex(bytes)}`);
+    if (dv.byteLength < 2) return;
+    const flags = dv.getUint16(0, true);
+    let i = 2;
+    if (!(flags & 0x0001) && dv.byteLength >= i + 2) {
+      const kmh = dv.getUint16(i, true) / 100;
+      i += 2;
+      state.speedKmh = kmh;
+      if (kmh > 0.2 && !state.running) {
+        state.running = true;
+        updateRunButton();
+      }
+    }
+    if (flags & 0x0002) i += 2;          // vitesse moyenne
+    if (flags & 0x0004) i += 3;          // distance totale
+    if ((flags & 0x0008) && dv.byteLength >= i + 2) {
+      state.treadmillIncline = dv.getInt16(i, true) / 10;
+    }
+  }
+
+  async function sendIncline(gradePct) {
+    if (bleProtocol === 'ftms') return sendFTMSIncline(gradePct);
+    return sendDomyosIncline(gradePct);
+  }
+
+  async function sendFTMSIncline(gradePct) {
+    const clamped = Math.max(0, Math.min(10, Math.round(gradePct)));
+    const now = Date.now();
+    if (clamped === lastSentIncline || (now - lastInclineSentAt) < 1800) return;
+    lastSentIncline = clamped;
+    lastInclineSentAt = now;
+    const v = clamped * 10; // 0,1 %
+    await writeFTMS([0x03, v & 0xFF, (v >> 8) & 0xFF]);
+  }
+
   function onBLEDisconnected() {
     bleConnected = false;
+    bleProtocol = null;
+    ftmsControlChar = null;
     bleWriteChar = null;
     bleNotifyChar = null;
     if (pollInterval) clearInterval(pollInterval);
@@ -1392,7 +1513,7 @@
 
       // Pilotage auto inclinaison BLE
       if (bleConnected && document.getElementById('autoInclineToggle').checked) {
-        sendDomyosIncline(state.currentGrade);
+        sendIncline(state.currentGrade);
       }
 
       // Fin de parcours automatique
