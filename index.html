@@ -412,6 +412,21 @@
     .pace-input { display: flex; gap: 6px; align-items: center; }
     .pace-input input { width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
 
+    /* Messages d'amour plein écran */
+    .love-overlay { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      padding: 28px; text-align: center; background: radial-gradient(circle at 50% 40%, rgba(219, 39, 119, 0.96), rgba(76, 5, 25, 0.97));
+      opacity: 0; pointer-events: none; transition: opacity 0.5s; overflow: hidden; }
+    .love-overlay.show { opacity: 1; pointer-events: auto; }
+    .love-text { font-size: clamp(2rem, 9vw, 4.2rem); font-weight: 900; line-height: 1.15; color: #fff; text-shadow: 0 4px 24px rgba(0,0,0,0.35); max-width: 900px; }
+    .love-sig { font-size: clamp(1.1rem, 5vw, 1.8rem); font-weight: 700; color: #fbcfe8; font-style: italic; }
+    .love-sub { font-size: 0.9rem; font-weight: 800; color: #fce7f3; letter-spacing: 1px; text-transform: uppercase; opacity: 0.85; }
+    .love-hint { position: absolute; bottom: 18px; font-size: 0.72rem; color: #fbcfe8; opacity: 0.7; }
+    .love-heart { position: absolute; bottom: -40px; font-size: 28px; animation: floatUp 6s linear infinite; opacity: 0.8; }
+    @keyframes floatUp { to { transform: translateY(-110vh) rotate(25deg); opacity: 0; } }
+    .love-overlay.show .love-text { animation: pop 0.6s ease-out; }
+    @keyframes pop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    textarea.love-msgs { width: 100%; min-height: 170px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 9px; font-size: 0.85rem; font-family: inherit; line-height: 1.45; }
+
     .ghost-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--border); background: rgba(15, 23, 42, 0.85); }
 
     /* Séances guidées */
@@ -463,6 +478,18 @@
   </button>
   </div>
 </header>
+
+<div class="love-overlay" id="loveOverlay" onclick="hideLoveMessage()">
+  <span class="love-heart" style="left:8%;animation-delay:0s;">❤</span>
+  <span class="love-heart" style="left:26%;animation-delay:2.1s;font-size:22px;">💕</span>
+  <span class="love-heart" style="left:52%;animation-delay:1s;">❤</span>
+  <span class="love-heart" style="left:72%;animation-delay:3.2s;font-size:20px;">💖</span>
+  <span class="love-heart" style="left:88%;animation-delay:4.4s;">❤</span>
+  <div class="love-sub" id="loveSub"></div>
+  <div class="love-text" id="loveText"></div>
+  <div class="love-sig" id="loveSigOut"></div>
+  <div class="love-hint">Touchez pour fermer</div>
+</div>
 
 <div class="live-bar" id="liveBar">
   <div class="live-cell">
@@ -720,6 +747,20 @@
   <section id="tab-debug" class="tab-pane">
     <div class="warn-box">
       ⚠️ <strong>Sécurité T900C :</strong> Testez toujours l'envoi de commandes d'inclinaison <strong>à vide (personne sur le tapis)</strong> avec la clé de sécurité en place. Pensez à fermer <em>nRF Connect</em> avant de connecter Chrome.
+    </div>
+
+    <div class="card">
+      <h3><span>💌 Messages d'amour</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;" onclick="previewLove()">👁 Aperçu</button></h3>
+      <div class="toggle-row"><span>Afficher les messages pendant la course</span><input type="checkbox" id="loveOn" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div class="toggle-row"><span>À chaque kilomètre</span><input type="checkbox" id="loveKm" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div class="toggle-row"><span>En plus, toutes les…</span>
+        <select id="loveEvery" onchange="saveLoveCfg()" style="width:120px;"><option value="0">jamais</option><option value="3">3 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select></div>
+      <div class="toggle-row"><span>Lire aussi le message à voix haute</span><input type="checkbox" id="loveSpeak" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div class="toggle-row"><span>Signature</span><input type="text" id="loveSig" onchange="saveLoveCfg()" placeholder="ex : Cédric" style="width:150px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:8px;" /></div>
+      <label class="field" style="margin-top:8px;">Messages (un par ligne, tirés au hasard sans répétition)
+        <textarea class="love-msgs" id="loveMsgs" onchange="saveLoveCfg()"></textarea>
+      </label>
+      <button class="btn btn-sm" style="margin-top:8px;width:100%;" onclick="restoreLoveDefaults()">Remettre les messages par défaut</button>
     </div>
 
     <div class="card">
@@ -1995,6 +2036,7 @@
     session.hrSum = 0; session.hrTime = 0; session.hrMax = 0;
     session.track = []; session.startedAt = null; session.lastKm = 0; session.lastKmTime = 0;
     if (typeof resetCoach === 'function') resetCoach();
+    if (typeof resetLove === 'function') resetLove();
     if (typeof renderGhostBar === 'function') renderGhostBar();
     if (typeof workout !== 'undefined' && workout.def) { workout.idx = -1; workout.done = false; renderWorkoutPanel(); }
     updateRunButton();
@@ -2804,6 +2846,95 @@ ${pts}
   }
 
   /* =========================================================
+     6e. MESSAGES D'AMOUR affichés en grand sur le téléphone
+     (la console du tapis ne sait pas afficher de texte)
+     ========================================================= */
+  const LOVE_KEY = 'zwift_t900c_love_v1';
+  const LOVE_DEFAULT_MSGS = [
+    'Je suis tellement fier de toi ❤️',
+    'Tu es plus forte que tu ne le crois 💪',
+    'Chaque foulée compte. Je t’aime !',
+    'Tu es magnifique quand tu cours 😍',
+    'Allez mon amour, tu gères !',
+    'Respire, souris : tu es incroyable ✨',
+    'Encore un kilomètre de plus vers tes objectifs 🏅',
+    'Je t’aime plus que tout ❤️',
+    'Personne ne court comme toi !',
+    'Pense au câlin qui t’attend à l’arrivée 😘'
+  ];
+  const LOVE_DEFAULT = { on: true, km: true, everyMin: 0, speak: false, signature: '', msgs: LOVE_DEFAULT_MSGS };
+  function getLoveCfg() { try { return { ...LOVE_DEFAULT, ...JSON.parse(localStorage.getItem(LOVE_KEY) || '{}') }; } catch { return { ...LOVE_DEFAULT }; } }
+  let loveCfg = getLoveCfg();
+  const love = { bag: [], lastShownAt: -999, lastTimerSlot: 0, hideTimer: null };
+
+  function saveLoveCfg() {
+    const msgs = document.getElementById('loveMsgs').value.split('\n').map(t => t.trim()).filter(Boolean);
+    loveCfg = {
+      on: document.getElementById('loveOn').checked,
+      km: document.getElementById('loveKm').checked,
+      everyMin: parseInt(document.getElementById('loveEvery').value, 10) || 0,
+      speak: document.getElementById('loveSpeak').checked,
+      signature: document.getElementById('loveSig').value.trim(),
+      msgs: msgs.length ? msgs : LOVE_DEFAULT_MSGS
+    };
+    localStorage.setItem(LOVE_KEY, JSON.stringify(loveCfg));
+    love.bag = [];
+  }
+  function renderLoveSettings() {
+    document.getElementById('loveOn').checked = loveCfg.on;
+    document.getElementById('loveKm').checked = loveCfg.km;
+    document.getElementById('loveEvery').value = String(loveCfg.everyMin);
+    document.getElementById('loveSpeak').checked = loveCfg.speak;
+    document.getElementById('loveSig').value = loveCfg.signature;
+    document.getElementById('loveMsgs').value = loveCfg.msgs.join('\n');
+  }
+  function restoreLoveDefaults() {
+    document.getElementById('loveMsgs').value = LOVE_DEFAULT_MSGS.join('\n');
+    saveLoveCfg();
+  }
+
+  // Tirage sans répétition jusqu'à épuisement de la liste
+  function nextLoveMessage() {
+    if (!love.bag.length) {
+      love.bag = loveCfg.msgs.slice();
+      for (let i = love.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [love.bag[i], love.bag[j]] = [love.bag[j], love.bag[i]]; }
+    }
+    return love.bag.pop();
+  }
+
+  function showLoveMessage(text, sub) {
+    const ov = document.getElementById('loveOverlay');
+    document.getElementById('loveText').textContent = text;
+    document.getElementById('loveSub').textContent = sub || '';
+    document.getElementById('loveSigOut').textContent = loveCfg.signature ? '— ' + loveCfg.signature : '';
+    ov.classList.add('show');
+    love.lastShownAt = state.elapsedSec;
+    clearTimeout(love.hideTimer);
+    love.hideTimer = setTimeout(hideLoveMessage, 9000);
+    if (loveCfg.speak) speak(text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').trim(), false, true);
+  }
+  function hideLoveMessage() { document.getElementById('loveOverlay').classList.remove('show'); }
+  function previewLove() { saveLoveCfg(); showLoveMessage(nextLoveMessage(), 'Aperçu'); }
+
+  on('km', ({ km }) => {
+    if (!loveCfg.on || !loveCfg.km) return;
+    // Laisse le coach finir son annonce avant d'afficher
+    setTimeout(() => showLoveMessage(nextLoveMessage(), `${km} km ✓`), 1200);
+  });
+  on('routeDone', () => { if (loveCfg.on) showLoveMessage(nextLoveMessage(), 'Parcours terminé 🎉'); });
+  on('workoutDone', () => { if (loveCfg.on) showLoveMessage(nextLoveMessage(), 'Séance terminée 🎉'); });
+
+  function loveTick() {
+    if (!loveCfg.on || !loveCfg.everyMin || !state.running) return;
+    const slot = Math.floor(state.elapsedSec / (loveCfg.everyMin * 60));
+    if (slot > love.lastTimerSlot) {
+      love.lastTimerSlot = slot;
+      if (state.elapsedSec - love.lastShownAt > 60) showLoveMessage(nextLoveMessage(), formatTime(state.elapsedSec));
+    }
+  }
+  function resetLove() { love.lastTimerSlot = 0; love.lastShownAt = -999; }
+
+  /* =========================================================
      7. RENDU VISUEL : MONDE + PETIT BONHOMME + PROFIL
      ========================================================= */
   const worldCanvas = document.getElementById('worldCanvas');
@@ -3181,6 +3312,7 @@ ${pts}
       updateWorkoutProgressUI();
       updateGhostGapText();
       coachTick();
+      loveTick();
     }
     sampleAccum += dt;
     if (sampleAccum >= 1) {
@@ -3222,6 +3354,7 @@ ${pts}
   resetWorkoutEditor();
   renderWorkoutLists();
   renderCoachSettings();
+  renderLoveSettings();
   updatePaceLabel(state.simSpeedKmh);
   resizeCanvases();
   loadRoute(generateRoute(10, 'rolling'));
