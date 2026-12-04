@@ -89,7 +89,7 @@
     /* Tabs */
     nav.tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       background: var(--panel);
       border-bottom: 1px solid var(--border);
     }
@@ -98,8 +98,8 @@
       background: none;
       border: none;
       color: var(--muted);
-      padding: 11px 4px;
-      font-size: 0.8rem;
+      padding: 11px 2px;
+      font-size: 0.76rem;
       font-weight: 700;
       border-bottom: 3px solid transparent;
       cursor: pointer;
@@ -412,6 +412,26 @@
     .pace-input { display: flex; gap: 6px; align-items: center; }
     .pace-input input { width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
 
+    /* Séances guidées */
+    .wk-panel { border-color: rgba(249, 115, 22, 0.55); }
+    .wk-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--muted); font-weight: 700; margin-bottom: 4px; gap: 8px; }
+    .wk-main { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+    .wk-step { font-size: 1.15rem; font-weight: 800; }
+    .wk-target { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .wk-remain { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1; }
+    .wk-bar { height: 7px; background: var(--panel-light); border-radius: 4px; margin: 8px 0 6px; overflow: hidden; }
+    .wk-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+    .wk-timeline { display: flex; gap: 2px; height: 8px; margin-bottom: 6px; }
+    .wk-timeline span { border-radius: 2px; min-width: 3px; opacity: 0.45; }
+    .wk-timeline span.cur { opacity: 1; outline: 1px solid #fff; }
+    .wk-timeline span.past { opacity: 0.18; }
+    .wk-next { font-size: 0.76rem; color: var(--muted); margin-bottom: 8px; }
+    .wk-k-warm { background: #38bdf8; } .wk-k-work { background: #f97316; } .wk-k-rest { background: #22c55e; } .wk-k-cool { background: #818cf8; }
+    .wk-row { display: grid; grid-template-columns: 0.9fr 1.15fr 1fr 1fr; gap: 6px; align-items: end; margin-bottom: 8px; }
+    .wk-row input, .wk-row select, .wk-name { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem; width: 100%; }
+    .wk-row label { font-size: 0.7rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+    .wk-row .wk-title { font-size: 0.8rem; font-weight: 800; align-self: center; }
+
     .ble-btn, .hr-btn { white-space: nowrap; }
     @media (max-width: 440px) {
       header { padding: 8px 10px; }
@@ -458,10 +478,11 @@
 </div>
 
 <nav class="tabs">
-  <button class="active" onclick="switchTab('run', this)">Course</button>
-  <button onclick="switchTab('routes', this)">Parcours</button>
-  <button onclick="switchTab('history', this)">Historique</button>
-  <button onclick="switchTab('debug', this)">Debug BLE</button>
+  <button class="active" data-tab="run" onclick="switchTab('run', this)">Course</button>
+  <button data-tab="workouts" onclick="switchTab('workouts', this)">Séances</button>
+  <button data-tab="routes" onclick="switchTab('routes', this)">Parcours</button>
+  <button data-tab="history" onclick="switchTab('history', this)">Historique</button>
+  <button data-tab="debug" onclick="switchTab('debug', this)">Réglages</button>
 </nav>
 
 <main>
@@ -474,6 +495,24 @@
       </div>
       <canvas id="worldCanvas"></canvas>
       <canvas id="profileCanvas"></canvas>
+    </div>
+
+    <div class="card wk-panel" id="workoutPanel" style="display:none;">
+      <div class="wk-head"><span id="wkName">Séance</span><span id="wkCount"></span></div>
+      <div class="wk-timeline" id="wkTimeline"></div>
+      <div class="wk-main">
+        <div>
+          <div class="wk-step" id="wkStep">Prêt</div>
+          <div class="wk-target" id="wkTarget">Appuyez sur ▶ Démarrer</div>
+        </div>
+        <div class="wk-remain" id="wkRemain">--</div>
+      </div>
+      <div class="wk-bar"><i id="wkBar"></i></div>
+      <div class="wk-next" id="wkNext"></div>
+      <div class="btn-row">
+        <button class="btn btn-sm" onclick="skipWorkoutStep()">⏭ Étape suivante</button>
+        <button class="btn btn-sm btn-danger" onclick="stopWorkout()">✕ Arrêter la séance</button>
+      </div>
     </div>
 
     <div class="metrics-grid">
@@ -547,6 +586,59 @@
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- TAB : SÉANCES GUIDÉES -->
+  <section id="tab-workouts" class="tab-pane">
+    <div class="card">
+      <h3>Séances prêtes</h3>
+      <div class="route-list" id="workoutPresets"></div>
+    </div>
+    <div class="card">
+      <h3>Mes séances</h3>
+      <div class="route-list" id="workoutCustom"></div>
+    </div>
+    <div class="card">
+      <h3><span id="wkEdTitle">Créer une séance</span><button class="btn btn-sm" style="flex:0;" onclick="resetWorkoutEditor()">Vider</button></h3>
+      <input class="wk-name" id="wkEdName" placeholder="Nom (ex : 8 × 300 m)" style="margin-bottom:10px;" />
+      <div class="wk-row">
+        <span class="wk-title">Échauffement</span>
+        <label>Durée (min)<input id="wkEdWarmMin" inputmode="numeric" value="10" /></label>
+        <label>Allure<input id="wkEdWarmPace" inputmode="numeric" value="6:30" /></label>
+        <span></span>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title">Répétitions</span>
+        <label>Nombre<input id="wkEdReps" inputmode="numeric" value="6" /></label>
+        <span></span><span></span>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title" style="color:var(--accent);">Effort</span>
+        <label><select id="wkEdWorkType"><option value="dist">Mètres</option><option value="time">Durée m:ss</option></select><input id="wkEdWorkVal" inputmode="numeric" value="400" /></label>
+        <label>Allure<input id="wkEdWorkPace" inputmode="numeric" value="3:45" /></label>
+        <label>Pente<select id="wkEdWorkInc"></select></label>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title" style="color:var(--green);">Récup</span>
+        <label><select id="wkEdRestType"><option value="time">Durée m:ss</option><option value="dist">Mètres</option></select><input id="wkEdRestVal" inputmode="numeric" value="1:00" /></label>
+        <label>Allure<input id="wkEdRestPace" inputmode="numeric" value="7:00" /></label>
+        <label>Pente<select id="wkEdRestInc"></select></label>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title">Retour au calme</span>
+        <label>Durée (min)<input id="wkEdCoolMin" inputmode="numeric" value="5" /></label>
+        <label>Allure<input id="wkEdCoolPace" inputmode="numeric" value="7:00" /></label>
+        <span></span>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-sm" onclick="saveWorkoutFromEditor(false)">💾 Enregistrer</button>
+        <button class="btn btn-sm btn-primary" onclick="saveWorkoutFromEditor(true)">▶ Enregistrer et lancer</button>
+      </div>
+      <p style="font-size:0.72rem;color:var(--muted);margin:10px 0 0 0;line-height:1.45;">
+        Allures en min/km (ex : 3:45). La vitesse change en douceur (0,5 km/h par seconde) et la pente par paliers de 0,5 %.
+        « Parcours » = la pente suit le parcours actif. La séance démarre quand vous appuyez sur ▶ Démarrer.
+      </p>
     </div>
   </section>
 
@@ -799,7 +891,7 @@
     const dist = parseFloat(document.getElementById('genDist').value);
     const prof = document.getElementById('genProfile').value;
     loadRoute(generateRoute(dist, prof));
-    switchTab('run', document.querySelector('nav.tabs button'));
+    switchTab('run', tabBtn('run'));
   }
 
   function haversineM(lat1, lon1, lat2, lon2) {
@@ -858,7 +950,7 @@
           totalGainM: Math.round(totalGain),
           segments
         });
-        switchTab('run', document.querySelector('nav.tabs button'));
+        switchTab('run', tabBtn('run'));
       } catch (err) {
         alert('Erreur lecture GPX : ' + err.message);
       }
@@ -1022,7 +1114,7 @@
     const cached = getIGNCache()[id];
     loadRoute(buildRouteFromProfile(def, cached || waypointProfile(def), !!cached));
     renderRouteLists();
-    switchTab('run', document.querySelector('nav.tabs button'));
+    switchTab('run', tabBtn('run'));
     if (cached) return;
     try {
       const prof = await fetchIGNProfile(def);
@@ -1867,6 +1959,7 @@
     state.elevGainM = 0;
     state.currentGrade = 0;
     session.hrSum = 0; session.hrTime = 0; session.hrMax = 0;
+    if (typeof workout !== 'undefined' && workout.def) { workout.idx = -1; workout.done = false; renderWorkoutPanel(); }
     updateRunButton();
     updateMetricsUI();
   }
@@ -1898,8 +1991,293 @@
 
     const grades = getGradeAtDistance(state.distanceM);
     state.currentGrade = grades.current;
+    const wInc = typeof workoutIncline === 'function' ? workoutIncline() : null;
+    if (wInc !== null) { state.currentGrade = bleConnected ? state.treadmillIncline : wInc; grades.current = state.currentGrade; }
     document.getElementById('mGrade').textContent = `${grades.current.toFixed(1)}%`;
     document.getElementById('mNextGrade').textContent = `Proch: ${grades.next.toFixed(1)}%`;
+  }
+
+  /* =========================================================
+     5b. SÉANCES GUIDÉES (fractionné : vitesse et pente pilotées)
+     Une séance = échauffement + N × (effort, récup) + retour au calme.
+     Allures en secondes par km, pente null = suit le parcours.
+     ========================================================= */
+  const listeners = {};
+  function on(name, fn) { (listeners[name] = listeners[name] || []).push(fn); }
+  function emit(name, data) { (listeners[name] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(e); } }); }
+
+  const WORKOUT_KEY = 'zwift_t900c_workouts_v1';
+  const WORKOUT_PRESETS = [
+    { id: 'p400', name: '6 × 400 m à 3:45', warm: { min: 10, pace: 390 }, reps: 6,
+      work: { type: 'dist', value: 400, pace: 225, incline: null }, rest: { type: 'time', value: 60, pace: 420, incline: null }, cool: { min: 5, pace: 420 } },
+    { id: 'p1000', name: '5 × 1000 m à 4:15', warm: { min: 10, pace: 390 }, reps: 5,
+      work: { type: 'dist', value: 1000, pace: 255, incline: null }, rest: { type: 'time', value: 120, pace: 420, incline: null }, cool: { min: 5, pace: 420 } },
+    { id: 'p3030', name: '10 × 1 min vite / 1 min lent', warm: { min: 10, pace: 390 }, reps: 10,
+      work: { type: 'time', value: 60, pace: 225, incline: null }, rest: { type: 'time', value: 60, pace: 420, incline: null }, cool: { min: 5, pace: 420 } },
+    { id: 'pseuil', name: '3 × 8 min au seuil (4:30)', warm: { min: 12, pace: 390 }, reps: 3,
+      work: { type: 'time', value: 480, pace: 270, incline: null }, rest: { type: 'time', value: 120, pace: 400, incline: null }, cool: { min: 8, pace: 420 } },
+    { id: 'pcotes', name: '8 × 2 min en côte à 6 %', warm: { min: 10, pace: 390 }, reps: 8,
+      work: { type: 'time', value: 120, pace: 330, incline: 6 }, rest: { type: 'time', value: 120, pace: 420, incline: 0 }, cool: { min: 5, pace: 420 } }
+  ];
+
+  function getCustomWorkouts() { try { return JSON.parse(localStorage.getItem(WORKOUT_KEY) || '[]'); } catch { return []; } }
+  function setCustomWorkouts(list) { localStorage.setItem(WORKOUT_KEY, JSON.stringify(list)); }
+  function findWorkout(id) { return WORKOUT_PRESETS.find(w => w.id === id) || getCustomWorkouts().find(w => w.id === id); }
+
+  function buildWorkoutSteps(o) {
+    const steps = [];
+    if (o.warm && o.warm.min > 0) steps.push({ kind: 'warm', type: 'time', value: o.warm.min * 60, pace: o.warm.pace, incline: null });
+    for (let i = 1; i <= o.reps; i++) {
+      steps.push({ kind: 'work', rep: i, reps: o.reps, ...o.work });
+      if (i < o.reps && o.rest && o.rest.value > 0) steps.push({ kind: 'rest', rep: i, reps: o.reps, ...o.rest });
+    }
+    if (o.cool && o.cool.min > 0) steps.push({ kind: 'cool', type: 'time', value: o.cool.min * 60, pace: o.cool.pace, incline: null });
+    return steps;
+  }
+  const stepSeconds = s => s.type === 'time' ? s.value : s.value * s.pace / 1000;
+  const stepMeters = s => s.type === 'dist' ? s.value : s.value * 1000 / s.pace;
+  function fmtMinSec(sec) { sec = Math.round(sec); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
+  function fmtPaceSec(sec) { return fmtMinSec(sec); }
+  function parseMinSec(str, min, max) {
+    const m = String(str).trim().match(/^(\d{1,3})(?:[:'.,h ](\d{1,2}))?$/);
+    if (!m || (m[2] && parseInt(m[2], 10) > 59)) return null;
+    const sec = parseInt(m[1], 10) * 60 + (m[2] ? parseInt(m[2], 10) : 0);
+    return sec >= min && sec <= max ? sec : null;
+  }
+  function fmtStepAmount(s) { return s.type === 'dist' ? (s.value >= 1000 && s.value % 100 === 0 ? `${(s.value / 1000).toString().replace('.', ',')} km` : `${s.value} m`) : (s.value % 60 ? fmtMinSec(s.value) : `${s.value / 60} min`); }
+  function stepLabel(s) {
+    if (s.kind === 'warm') return 'Échauffement';
+    if (s.kind === 'cool') return 'Retour au calme';
+    if (s.kind === 'work') return `Effort ${s.rep}/${s.reps}`;
+    return `Récup ${s.rep}/${s.reps - 1}`;
+  }
+  function stepTargetText(s) {
+    return `${fmtStepAmount(s)} à ${fmtPaceSec(s.pace)}/km (${paceToKmh(s.pace).toFixed(1)} km/h)` + (s.incline !== null && s.incline !== undefined ? ` · pente ${s.incline} %` : '');
+  }
+  function workoutSummary(o) {
+    const steps = buildWorkoutSteps(o);
+    const t = steps.reduce((a, s) => a + stepSeconds(s), 0);
+    const d = steps.reduce((a, s) => a + stepMeters(s), 0);
+    return `≈ ${Math.round(t / 60)} min · ${(d / 1000).toFixed(1)} km · effort ${fmtStepAmount(o.work)} à ${fmtPaceSec(o.work.pace)}` +
+      (o.work.incline ? ` (${o.work.incline} %)` : '') + (o.rest && o.rest.value ? `, récup ${fmtStepAmount(o.rest)}` : '');
+  }
+
+  const workout = { def: null, steps: [], idx: -1, stepStartDist: 0, stepStartTime: 0, done: false };
+
+  function launchWorkout(id) {
+    const def = typeof id === 'string' ? findWorkout(id) : id;
+    if (!def) return;
+    if (state.running && !confirm('Une course est en cours. Lancer la séance maintenant (la séance commence tout de suite) ?')) return;
+    workout.def = def;
+    workout.steps = buildWorkoutSteps(def);
+    workout.idx = -1;
+    workout.done = false;
+    renderWorkoutPanel();
+    switchTab('run', tabBtn('run'));
+    if (state.running) enterWorkoutStep(0);
+  }
+
+  function stopWorkout() {
+    if (workout.def && !workout.done && state.running && !confirm('Arrêter la séance guidée ? Le tapis garde sa vitesse actuelle.')) return;
+    workout.def = null; workout.steps = []; workout.idx = -1; workout.done = false;
+    renderWorkoutPanel();
+  }
+
+  function enterWorkoutStep(i) {
+    workout.idx = i;
+    workout.stepStartDist = state.distanceM;
+    workout.stepStartTime = state.elapsedSec;
+    const s = workout.steps[i];
+    setPace(s.pace);
+    renderWorkoutPanel();
+    emit('workoutStep', { step: s, index: i, next: workout.steps[i + 1] || null });
+  }
+
+  function skipWorkoutStep() {
+    if (!workout.def || workout.done) return;
+    if (workout.idx < 0) { if (state.running) enterWorkoutStep(0); return; }
+    if (workout.idx + 1 < workout.steps.length) enterWorkoutStep(workout.idx + 1); else finishWorkout();
+  }
+
+  function finishWorkout() {
+    workout.done = true;
+    renderWorkoutPanel();
+    emit('workoutDone', { def: workout.def });
+  }
+
+  function workoutProgress() {
+    const s = workout.steps[workout.idx];
+    if (!s) return null;
+    const done = s.type === 'dist' ? state.distanceM - workout.stepStartDist : state.elapsedSec - workout.stepStartTime;
+    return { step: s, done, remain: Math.max(0, s.value - done), frac: Math.min(1, done / s.value) };
+  }
+
+  // Appelé par la boucle principale
+  function workoutTick() {
+    if (!workout.def || workout.done || !state.running) return;
+    if (workout.idx < 0) { enterWorkoutStep(0); return; }
+    const p = workoutProgress();
+    if (p && p.remain <= 0) {
+      if (workout.idx + 1 < workout.steps.length) enterWorkoutStep(workout.idx + 1); else finishWorkout();
+    }
+  }
+
+  // Pente imposée par la séance (null = suit le parcours)
+  function workoutIncline() {
+    if (!workout.def || workout.done || workout.idx < 0) return null;
+    const s = workout.steps[workout.idx];
+    return (s.incline === null || s.incline === undefined) ? null : s.incline;
+  }
+  function workoutActive() { return !!workout.def && !workout.done; }
+
+  function renderWorkoutPanel() {
+    const panel = document.getElementById('workoutPanel');
+    if (!workout.def) { panel.style.display = 'none'; return; }
+    panel.style.display = '';
+    document.getElementById('wkName').textContent = '🏁 ' + workout.def.name;
+    const totalSec = workout.steps.reduce((a, s) => a + stepSeconds(s), 0) || 1;
+    document.getElementById('wkTimeline').innerHTML = workout.steps.map((s, i) =>
+      `<span class="wk-k-${s.kind}${i === workout.idx ? ' cur' : (i < workout.idx || workout.done ? ' past' : '')}" style="flex:${(stepSeconds(s) / totalSec * 100).toFixed(2)}"></span>`).join('');
+    const workCount = workout.steps.filter(s => s.kind === 'work').length;
+    const cur = workout.steps[workout.idx];
+    document.getElementById('wkCount').textContent = workout.done ? 'Terminée' : (cur ? `étape ${workout.idx + 1}/${workout.steps.length}` : `${workCount} efforts`);
+    if (workout.done) {
+      document.getElementById('wkStep').textContent = 'Séance terminée 🎉';
+      document.getElementById('wkTarget').textContent = 'Bravo ! Vous pouvez terminer et sauver la course.';
+      document.getElementById('wkRemain').textContent = '✓';
+      document.getElementById('wkNext').textContent = '';
+      document.getElementById('wkBar').style.width = '100%';
+      return;
+    }
+    if (!cur) {
+      const first = workout.steps[0];
+      document.getElementById('wkStep').textContent = 'Prêt';
+      document.getElementById('wkTarget').textContent = 'Appuyez sur ▶ Démarrer pour lancer la séance';
+      document.getElementById('wkRemain').textContent = '--';
+      document.getElementById('wkNext').textContent = first ? `D'abord : ${stepLabel(first)} · ${stepTargetText(first)}` : '';
+      document.getElementById('wkBar').style.width = '0';
+      return;
+    }
+    document.getElementById('wkStep').textContent = stepLabel(cur);
+    document.getElementById('wkTarget').textContent = stepTargetText(cur);
+    const next = workout.steps[workout.idx + 1];
+    document.getElementById('wkNext').textContent = next ? `Ensuite : ${stepLabel(next)} · ${stepTargetText(next)}` : 'Dernière étape';
+    updateWorkoutProgressUI();
+  }
+
+  function updateWorkoutProgressUI() {
+    if (!workout.def || workout.done || workout.idx < 0) return;
+    const p = workoutProgress();
+    if (!p) return;
+    document.getElementById('wkRemain').textContent = p.step.type === 'dist' ? `${Math.ceil(p.remain)} m` : fmtMinSec(Math.ceil(p.remain));
+    document.getElementById('wkBar').style.width = `${(p.frac * 100).toFixed(1)}%`;
+  }
+
+  // ----- Liste et éditeur -----
+  function renderWorkoutLists() {
+    const item = (w, custom) => `<div class="route-item">
+        <div onclick="launchWorkout('${w.id}')" style="flex:1;">
+          <div class="route-name">${escapeHTML(w.name)}</div>
+          <div class="route-meta">${workoutSummary(w)}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" style="min-width:auto;" onclick="editWorkout('${w.id}')" title="Modifier">✎</button>
+          ${custom ? `<button class="btn btn-sm btn-danger" style="min-width:auto;" onclick="deleteWorkout('${w.id}')" title="Supprimer">✕</button>` : ''}
+          <button class="btn btn-sm btn-primary" style="min-width:auto;" onclick="launchWorkout('${w.id}')">▶</button>
+        </div>
+      </div>`;
+    document.getElementById('workoutPresets').innerHTML = WORKOUT_PRESETS.map(w => item(w, false)).join('');
+    const custom = getCustomWorkouts();
+    document.getElementById('workoutCustom').innerHTML = custom.length ? custom.map(w => item(w, true)).join('')
+      : '<p style="font-size:0.8rem;color:var(--muted);margin:0;">Aucune séance perso. Créez-en une ci-dessous (ou ✎ sur une séance prête pour la modifier).</p>';
+  }
+
+  function escapeHTML(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  let editingWorkoutId = null;
+  function fillInclineSelects() {
+    for (const id of ['wkEdWorkInc', 'wkEdRestInc']) {
+      document.getElementById(id).innerHTML = '<option value="">Parcours</option>' +
+        Array.from({ length: 21 }, (_, i) => i / 2).map(v => `<option value="${v}">${String(v).replace('.', ',')} %</option>`).join('');
+    }
+  }
+  function setEditor(o) {
+    const v = (id, x) => { document.getElementById(id).value = x; };
+    v('wkEdName', o.name || '');
+    v('wkEdWarmMin', o.warm ? o.warm.min : 0); v('wkEdWarmPace', fmtPaceSec(o.warm ? o.warm.pace : 390));
+    v('wkEdReps', o.reps);
+    v('wkEdWorkType', o.work.type); v('wkEdWorkVal', o.work.type === 'dist' ? o.work.value : fmtMinSec(o.work.value));
+    v('wkEdWorkPace', fmtPaceSec(o.work.pace)); v('wkEdWorkInc', o.work.incline === null ? '' : String(o.work.incline));
+    const r = o.rest || { type: 'time', value: 0, pace: 420, incline: null };
+    v('wkEdRestType', r.type); v('wkEdRestVal', r.type === 'dist' ? r.value : fmtMinSec(r.value));
+    v('wkEdRestPace', fmtPaceSec(r.pace)); v('wkEdRestInc', r.incline === null ? '' : String(r.incline));
+    v('wkEdCoolMin', o.cool ? o.cool.min : 0); v('wkEdCoolPace', fmtPaceSec(o.cool ? o.cool.pace : 420));
+  }
+  function editWorkout(id) {
+    const w = findWorkout(id);
+    if (!w) return;
+    const isPreset = WORKOUT_PRESETS.some(p => p.id === id);
+    editingWorkoutId = isPreset ? null : id;
+    setEditor(isPreset ? { ...w, name: w.name + ' (perso)' } : w);
+    document.getElementById('wkEdTitle').textContent = isPreset ? 'Copie modifiable' : 'Modifier la séance';
+    document.getElementById('wkEdName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function resetWorkoutEditor() {
+    editingWorkoutId = null;
+    document.getElementById('wkEdTitle').textContent = 'Créer une séance';
+    setEditor({ name: '', warm: { min: 10, pace: 390 }, reps: 6, work: { type: 'dist', value: 400, pace: 225, incline: null },
+      rest: { type: 'time', value: 60, pace: 420, incline: null }, cool: { min: 5, pace: 420 } });
+  }
+  function readEditor() {
+    const g = id => document.getElementById(id).value.trim();
+    const errs = [];
+    const pace = (id, label) => { const p = parsePace(g(id)); if (!p) errs.push(`${label} : allure invalide (ex 5:30)`); return p; };
+    const amount = (typeId, valId, label) => {
+      const type = g(typeId);
+      if (type === 'dist') { const m = parseInt(g(valId), 10); if (!(m >= 50 && m <= 42195)) errs.push(`${label} : distance entre 50 et 42195 m`); return { type, value: m }; }
+      const s = parseMinSec(g(valId), 5, 7200); if (!s) errs.push(`${label} : durée invalide (ex 1:30 ou 2 pour 2 min)`); return { type, value: s };
+    };
+    const inc = id => g(id) === '' ? null : Math.max(0, Math.min(10, parseFloat(g(id))));
+    const num = (id, lo, hi, label) => { const n = parseFloat(g(id).replace(',', '.')); if (!(n >= lo && n <= hi)) errs.push(`${label} : entre ${lo} et ${hi}`); return n; };
+    const reps = Math.round(num('wkEdReps', 1, 50, 'Répétitions'));
+    const warmMin = num('wkEdWarmMin', 0, 60, 'Échauffement (min)');
+    const coolMin = num('wkEdCoolMin', 0, 60, 'Retour au calme (min)');
+    const work = { ...amount('wkEdWorkType', 'wkEdWorkVal', 'Effort'), pace: pace('wkEdWorkPace', 'Effort'), incline: inc('wkEdWorkInc') };
+    const restRaw = g('wkEdRestVal');
+    const rest = (restRaw === '' || restRaw === '0') ? { type: 'time', value: 0, pace: 420, incline: null }
+      : { ...amount('wkEdRestType', 'wkEdRestVal', 'Récup'), pace: pace('wkEdRestPace', 'Récup'), incline: inc('wkEdRestInc') };
+    const warm = { min: warmMin, pace: warmMin > 0 ? pace('wkEdWarmPace', 'Échauffement') : 390 };
+    const cool = { min: coolMin, pace: coolMin > 0 ? pace('wkEdCoolPace', 'Retour au calme') : 420 };
+    if (errs.length) { alert(errs.join('\n')); return null; }
+    const o = { id: editingWorkoutId || ('c' + Date.now()), name: g('wkEdName'), warm, reps, work, rest, cool };
+    if (!o.name) o.name = `${reps} × ${fmtStepAmount(work)} à ${fmtPaceSec(work.pace)}`;
+    return o;
+  }
+  function saveWorkoutFromEditor(andLaunch) {
+    const o = readEditor();
+    if (!o) return;
+    const list = getCustomWorkouts();
+    const i = list.findIndex(w => w.id === o.id);
+    if (i >= 0) list[i] = o; else list.unshift(o);
+    setCustomWorkouts(list);
+    editingWorkoutId = o.id;
+    document.getElementById('wkEdTitle').textContent = 'Modifier la séance';
+    renderWorkoutLists();
+    if (andLaunch) launchWorkout(o.id);
+  }
+  function deleteWorkout(id) {
+    if (!confirm('Supprimer cette séance ?')) return;
+    setCustomWorkouts(getCustomWorkouts().filter(w => w.id !== id));
+    if (editingWorkoutId === id) resetWorkoutEditor();
+    renderWorkoutLists();
+  }
+
+  // Pente : on rejoint la consigne par paliers de 0,5 % (un palier toutes les ~2 s)
+  function sendInclineSmooth(target) {
+    const goal = Math.max(0, Math.min(10, Math.round(target * 2) / 2));
+    const base = lastSentIncline >= 0 ? lastSentIncline : Math.round((state.treadmillIncline || 0) * 2) / 2;
+    const next = base + Math.max(-0.5, Math.min(0.5, goal - base));
+    sendIncline(next);
   }
 
   /* =========================================================
@@ -1922,6 +2300,7 @@
       id: Date.now(),
       date: new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
       route: state.route ? state.route.name : 'Course libre',
+      workout: workout.def ? workout.def.name + (workout.done ? '' : ' (non terminée)') : null,
       distKm: (state.distanceM / 1000).toFixed(2),
       timeStr: formatTime(state.elapsedSec),
       pace: formatPace(avgKmh),
@@ -1934,7 +2313,7 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
     renderHistory();
     resetSession();
-    switchTab('history', document.querySelectorAll('nav.tabs button')[2]);
+    switchTab('history', tabBtn('history'));
   }
 
   function renderHistory() {
@@ -1947,7 +2326,7 @@
     container.innerHTML = list.map(it => `
       <div class="history-item">
         <div>
-          <div class="history-title">${it.route}</div>
+          <div class="history-title">${it.workout ? '🏁 ' + escapeHTML(it.workout) + ' · ' : ''}${it.route}</div>
           <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+${it.hrAvg ? ` • ❤ ${it.hrAvg} moy / ${it.hrMax} max` : ''}</div>
         </div>
         <button class="btn btn-sm btn-danger" style="flex:0;min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
@@ -2296,13 +2675,18 @@
       state.worldOffset += mps * dt * 26;
       state.runnerPhase += dt * (3.5 + state.speedKmh * 0.85);
 
-      // Pilotage auto inclinaison BLE
-      if (bleConnected && document.getElementById('autoInclineToggle').checked) {
-        sendIncline(state.currentGrade);
+      // Séance guidée : passage d'une étape à l'autre
+      workoutTick();
+
+      // Pilotage de l'inclinaison BLE (séance prioritaire, sinon parcours), par paliers de 0,5 %
+      if (bleConnected) {
+        const wInc = workoutIncline();
+        if (wInc !== null) sendInclineSmooth(wInc);
+        else if (document.getElementById('autoInclineToggle').checked) sendInclineSmooth(state.currentGrade);
       }
 
-      // Fin de parcours automatique
-      if (state.route && state.distanceM >= state.route.totalM) {
+      // Fin de parcours automatique (sauf pendant une séance guidée, qui continue sur du plat)
+      if (state.route && state.distanceM >= state.route.totalM && !workoutActive()) {
         state.distanceM = state.route.totalM;
         state.running = false;
         if (!bleConnected) state.speedKmh = 0;
@@ -2316,6 +2700,7 @@
       uiAccum = 0;
       updateMetricsUI();
       updateLiveBar();
+      updateWorkoutProgressUI();
     }
     sampleAccum += dt;
     if (sampleAccum >= 1) {
@@ -2333,6 +2718,7 @@
   /* =========================================================
      9. NAVIGATION & INIT
      ========================================================= */
+  function tabBtn(id) { return document.querySelector(`nav.tabs button[data-tab="${id}"]`); }
   function switchTab(id, btnEl) {
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
@@ -2340,6 +2726,7 @@
     if (btnEl) btnEl.classList.add('active');
     if (id === 'run') setTimeout(resizeCanvases, 30);
     if (id === 'history') renderHistory();
+    if (id === 'workouts') renderWorkoutLists();
   }
 
   // Initialisation
@@ -2351,6 +2738,9 @@
   document.getElementById('hrMaxInput').value = getHRMax();
   document.getElementById('paceInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyPaceInput(); });
   renderPacePresets();
+  fillInclineSelects();
+  resetWorkoutEditor();
+  renderWorkoutLists();
   updatePaceLabel(state.simSpeedKmh);
   resizeCanvases();
   loadRoute(generateRoute(10, 'rolling'));
