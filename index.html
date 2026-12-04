@@ -412,6 +412,8 @@
     .pace-input { display: flex; gap: 6px; align-items: center; }
     .pace-input input { width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
 
+    .ghost-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--border); background: rgba(15, 23, 42, 0.85); }
+
     /* Séances guidées */
     .wk-panel { border-color: rgba(249, 115, 22, 0.55); }
     .wk-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--muted); font-weight: 700; margin-bottom: 4px; gap: 8px; }
@@ -495,6 +497,7 @@
       </div>
       <canvas id="worldCanvas"></canvas>
       <canvas id="profileCanvas"></canvas>
+      <div id="ghostBar" class="ghost-bar"></div>
     </div>
 
     <div class="card wk-panel" id="workoutPanel" style="display:none;">
@@ -881,6 +884,7 @@
       `<strong>${route.name}</strong><br>` +
       `Distance : ${(route.totalM / 1000).toFixed(2)} km • Dénivelé + estimé : ${route.totalGainM} m • Pente max : ${maxGrade.toFixed(1)}%<br>` +
       `Nombre de segments : ${route.segments.length}` +
+      (typeof getGhosts === 'function' && getGhosts()[route.id || route.name] ? `<br>👻 Fantôme disponible : ${formatTime(getGhosts()[route.id || route.name].timeSec)}` : '') +
       (route.source ? `<br><em>${route.source}</em>` : '') +
       (route.info ? `<br>${route.info}` : '');
     resetSession();
@@ -1559,7 +1563,15 @@
 
   // Historique court pour la mini-courbe de la barre (1 point / s, 3 min)
   const liveSamples = [];
-  const session = { hrSum: 0, hrTime: 0, hrMax: 0 };
+  // track : un point toutes les 2 s [temps (s), distance (m), FC, vitesse (km/h), pente (%)]
+  const session = { hrSum: 0, hrTime: 0, hrMax: 0, track: [], startedAt: null };
+  function recordTrackPoint(force) {
+    const last = session.track[session.track.length - 1];
+    if (!force && last && state.elapsedSec - last[0] < 2) return;
+    if (session.startedAt === null) session.startedAt = Date.now() - state.elapsedSec * 1000;
+    session.track.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10, currentHR(),
+      Math.round(state.speedKmh * 10) / 10, Math.round((bleConnected ? state.treadmillIncline : state.currentGrade) * 10) / 10]);
+  }
 
   function updateLiveBar() {
     const hr = currentHR();
@@ -1959,6 +1971,8 @@
     state.elevGainM = 0;
     state.currentGrade = 0;
     session.hrSum = 0; session.hrTime = 0; session.hrMax = 0;
+    session.track = []; session.startedAt = null;
+    if (typeof renderGhostBar === 'function') renderGhostBar();
     if (typeof workout !== 'undefined' && workout.def) { workout.idx = -1; workout.done = false; renderWorkoutPanel(); }
     updateRunButton();
     updateMetricsUI();
@@ -2296,6 +2310,9 @@
       return;
     }
     const avgKmh = state.elapsedSec > 0 ? (state.distanceM / 1000) / (state.elapsedSec / 3600) : 0;
+    recordTrackPoint(true);
+    const prevGhost = state.route ? getGhosts()[routeKey(state.route)] : null;
+    const newRecord = maybeSaveGhost();
     const item = {
       id: Date.now(),
       date: new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
@@ -2306,11 +2323,17 @@
       pace: formatPace(avgKmh),
       elev: Math.round(state.elevGainM),
       hrAvg: session.hrTime > 30 ? Math.round(session.hrSum / session.hrTime) : null,
-      hrMax: session.hrMax || null
+      hrMax: session.hrMax || null,
+      record: newRecord && !!prevGhost,
+      startedAt: session.startedAt,
+      track: session.track
     };
     const list = getHistory();
     list.unshift(item);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    // Les traces détaillées ne sont gardées que pour les 25 dernières séances
+    list.forEach((it, i) => { if (i >= 25 && it.track) delete it.track; });
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
+    catch (e) { list.forEach((it, i) => { if (i >= 5) delete it.track; }); localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
     renderHistory();
     resetSession();
     switchTab('history', tabBtn('history'));
@@ -2327,7 +2350,7 @@
       <div class="history-item">
         <div>
           <div class="history-title">${it.workout ? '🏁 ' + escapeHTML(it.workout) + ' · ' : ''}${it.route}</div>
-          <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+${it.hrAvg ? ` • ❤ ${it.hrAvg} moy / ${it.hrMax} max` : ''}</div>
+          <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+${it.hrAvg ? ` • ❤ ${it.hrAvg} moy / ${it.hrMax} max` : ''}${it.record ? ' • <strong style="color:var(--green)">🏆 nouveau record</strong>' : ''}</div>
         </div>
         <button class="btn btn-sm btn-danger" style="flex:0;min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
       </div>
@@ -2344,6 +2367,142 @@
     if (!confirm('Supprimer tout l’historique local ?')) return;
     localStorage.removeItem(STORAGE_KEY);
     renderHistory();
+  }
+
+  /* =========================================================
+     6b. FANTÔME : rejoue la meilleure séance sauvegardée sur le même parcours
+     Stockage : { cléParcours: { date, timeSec, distM, completed, pts: [[t, d], ...] } }
+     ========================================================= */
+  const GHOST_KEY = 'zwift_t900c_ghosts_v1';
+  const GHOST_ON_KEY = 'zwift_t900c_ghost_on';
+  function getGhosts() { try { return JSON.parse(localStorage.getItem(GHOST_KEY) || '{}'); } catch { return {}; } }
+  function routeKey(route) { return route ? (route.id || route.name) : null; }
+  function ghostEnabled() { return localStorage.getItem(GHOST_ON_KEY) !== '0'; }
+  function setGhostEnabled(on) { localStorage.setItem(GHOST_ON_KEY, on ? '1' : '0'); renderGhostBar(); }
+  function currentGhost() {
+    if (!ghostEnabled() || !state.route) return null;
+    return getGhosts()[routeKey(state.route)] || null;
+  }
+
+  function ghostIsBetter(n, o) {
+    if (!o) return true;
+    if (n.completed !== o.completed) return n.completed;
+    return n.completed ? n.timeSec < o.timeSec : n.distM > o.distM;
+  }
+
+  // Appelé à la sauvegarde d'une séance : garde la meilleure par parcours
+  function maybeSaveGhost() {
+    if (!state.route || state.distanceM < 200 || session.track.length < 3) return false;
+    const key = routeKey(state.route);
+    const completed = state.distanceM >= state.route.totalM - 1;
+    const pts = [];
+    let lastT = -99;
+    for (const p of session.track) { if (p[0] - lastT >= 5) { pts.push([p[0], p[1]]); lastT = p[0]; } }
+    pts.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10]);
+    const n = { date: new Date().toLocaleDateString('fr-FR'), timeSec: Math.round(state.elapsedSec), distM: Math.round(state.distanceM), completed, pts };
+    const all = getGhosts();
+    if (!ghostIsBetter(n, all[key])) return false;
+    all[key] = n;
+    try { localStorage.setItem(GHOST_KEY, JSON.stringify(all)); } catch (e) { return false; }
+    return true;
+  }
+
+  // Distance du fantôme au temps t (s)
+  function ghostDistAt(g, t) {
+    const pts = g.pts;
+    if (t <= pts[0][0]) return pts[0][1] * (pts[0][0] > 0 ? t / pts[0][0] : 1);
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i][0] >= t) {
+        const a = pts[i - 1], b = pts[i];
+        return a[1] + (b[1] - a[1]) * ((t - a[0]) / Math.max(0.001, b[0] - a[0]));
+      }
+    }
+    return pts[pts.length - 1][1];
+  }
+  // Temps auquel le fantôme est passé à la distance d (null s'il n'y est jamais allé)
+  function ghostTimeAt(g, d) {
+    const pts = g.pts;
+    if (d > pts[pts.length - 1][1]) return null;
+    if (d <= pts[0][1]) return pts[0][1] > 0 ? pts[0][0] * d / pts[0][1] : 0;
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i][1] >= d) {
+        const a = pts[i - 1], b = pts[i];
+        return a[0] + (b[0] - a[0]) * ((d - a[1]) / Math.max(0.001, b[1] - a[1]));
+      }
+    }
+    return null;
+  }
+  // Écart : mètres (positif = je suis devant) et secondes (positif = en avance)
+  function ghostGap() {
+    const g = currentGhost();
+    if (!g) return null;
+    const gd = ghostDistAt(g, state.elapsedSec);
+    const tg = ghostTimeAt(g, state.distanceM);
+    return { g, ghostDist: gd, meters: state.distanceM - gd, seconds: tg === null ? null : tg - state.elapsedSec };
+  }
+
+  function fmtGap(sec) {
+    const s = Math.round(Math.abs(sec));
+    return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` : `${s} s`;
+  }
+
+  function renderGhostBar() {
+    const el = document.getElementById('ghostBar');
+    const all = getGhosts();
+    const g = state.route ? all[routeKey(state.route)] : null;
+    const toggle = `<label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" ${ghostEnabled() ? 'checked' : ''} onchange="setGhostEnabled(this.checked)" style="accent-color:var(--accent);" />👻 Fantôme</label>`;
+    if (!g) { el.innerHTML = `${toggle}<span>Pas encore de record sur ce parcours</span>`; return; }
+    const rec = g.completed ? `record ${formatTime(g.timeSec)} (${g.date})` : `meilleur : ${(g.distM / 1000).toFixed(2)} km en ${formatTime(g.timeSec)} (${g.date})`;
+    el.innerHTML = `${toggle}<span id="ghostGapText">${rec}</span>`;
+  }
+
+  function updateGhostGapText() {
+    const el = document.getElementById('ghostGapText');
+    if (!el) return;
+    const gap = ghostGap();
+    if (!gap || (!state.running && state.distanceM < 1)) { if (el.dataset.live) { el.dataset.live = ''; renderGhostBar(); } return; }
+    el.dataset.live = '1';
+    if (gap.seconds === null) {
+      el.innerHTML = `<strong style="color:var(--green)">Au-delà du record !</strong>`;
+    } else if (state.distanceM <= 20) {
+      el.textContent = 'Départ : le fantôme court avec vous…';
+    } else {
+      const ahead = gap.seconds >= 0;
+      el.innerHTML = `<strong style="color:${ahead ? 'var(--green)' : 'var(--red)'}">${ahead ? '−' : '+'}${fmtGap(gap.seconds)}</strong> ${ahead ? "d'avance" : 'de retard'} · ${Math.abs(Math.round(gap.meters))} m`;
+    }
+  }
+
+  function drawGhost(ctx, W, runnerX, roadY, gradeRad) {
+    const gap = ghostGap();
+    if (!gap || (!state.running && state.distanceM < 1)) return;
+    const dx = (gap.ghostDist - state.distanceM) * 3; // 3 px par mètre
+    const x = runnerX + dx;
+    ctx.save();
+    if (x < 14 || x > W - 14) {
+      // Hors de l'écran : flèche + écart
+      const right = x > W - 14;
+      const ax = right ? W - 16 : 16;
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(ax + (right ? 10 : -10), roadY - 30);
+      ctx.lineTo(ax, roadY - 38); ctx.lineTo(ax, roadY - 22); ctx.closePath(); ctx.fill();
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = right ? 'right' : 'left';
+      ctx.fillText(`👻 ${Math.abs(Math.round(gap.meters))} m`, right ? ax - 4 : ax + 4, roadY - 44);
+      ctx.restore();
+      return;
+    }
+    ctx.globalAlpha = 0.5;
+    ctx.filter = 'grayscale(1) brightness(1.7)';
+    const phase = state.runnerPhase + 1.3;
+    drawRunner(ctx, x, roadY + 2, phase, state.running ? Math.max(state.speedKmh, 7) : 0, gradeRad);
+    ctx.filter = 'none';
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('👻 record', x, roadY - 62);
+    ctx.restore();
   }
 
   /* =========================================================
@@ -2578,6 +2737,9 @@
 
     wCtx.restore();
 
+    // Fantôme (meilleure séance sur ce parcours), derrière le coureur
+    drawGhost(wCtx, W, runnerX, roadY + 6, gradeRad);
+
     // Petit bonhomme coureur
     drawRunner(wCtx, runnerX, roadY + 6, state.runnerPhase, state.speedKmh, gradeRad);
 
@@ -2645,6 +2807,14 @@
     pCtx.beginPath();
     pCtx.arc(curX, H * 0.5, 4.5, 0, Math.PI * 2);
     pCtx.fill();
+
+    const gap = (state.running || state.distanceM > 0) ? ghostGap() : null;
+    if (gap) {
+      pCtx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      pCtx.beginPath();
+      pCtx.arc(toX(gap.ghostDist), H * 0.5, 3.5, 0, Math.PI * 2);
+      pCtx.fill();
+    }
   }
 
   /* =========================================================
@@ -2670,6 +2840,7 @@
 
       const hrNow = currentHR();
       if (hrNow) { session.hrSum += hrNow * dt; session.hrTime += dt; session.hrMax = Math.max(session.hrMax, hrNow); }
+      recordTrackPoint(false);
 
       // Animation proportionnelle à la vitesse
       state.worldOffset += mps * dt * 26;
@@ -2701,6 +2872,7 @@
       updateMetricsUI();
       updateLiveBar();
       updateWorkoutProgressUI();
+      updateGhostGapText();
     }
     sampleAccum += dt;
     if (sampleAccum >= 1) {
