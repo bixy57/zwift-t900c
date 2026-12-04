@@ -709,6 +709,10 @@
         <button class="btn btn-sm btn-danger" style="flex:0;" onclick="clearHistory()">Tout effacer</button>
       </h3>
       <div id="historyList"></div>
+      <p style="font-size:0.72rem;color:var(--muted);margin:8px 0 0 0;line-height:1.45;">
+        <strong>TCX</strong> / <strong>FIT</strong> : téléchargez le fichier puis importez-le sur strava.com (Téléverser une activité → Fichier) ou dans Garmin Connect (Importer des données).
+        L'altitude est celle du parcours virtuel ; la course est marquée « tapis ».
+      </p>
     </div>
   </section>
 
@@ -1568,14 +1572,26 @@
 
   // Historique court pour la mini-courbe de la barre (1 point / s, 3 min)
   const liveSamples = [];
-  // track : un point toutes les 2 s [temps (s), distance (m), FC, vitesse (km/h), pente (%)]
+  // track : un point toutes les 2 s [temps (s), distance (m), FC, vitesse (km/h), pente (%), altitude du parcours (m)]
   const session = { hrSum: 0, hrTime: 0, hrMax: 0, track: [], startedAt: null, lastKm: 0, lastKmTime: 0 };
   function recordTrackPoint(force) {
     const last = session.track[session.track.length - 1];
     if (!force && last && state.elapsedSec - last[0] < 2) return;
     if (session.startedAt === null) session.startedAt = Date.now() - state.elapsedSec * 1000;
     session.track.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10, currentHR(),
-      Math.round(state.speedKmh * 10) / 10, Math.round((bleConnected ? state.treadmillIncline : state.currentGrade) * 10) / 10]);
+      Math.round(state.speedKmh * 10) / 10, Math.round((bleConnected ? state.treadmillIncline : state.currentGrade) * 10) / 10,
+      routeElevAt(state.distanceM)]);
+  }
+  // Altitude « virtuelle » du parcours à la distance d (pour l'export)
+  function routeElevAt(d) {
+    const segs = state.route && state.route.segments;
+    if (!segs || !segs.length) return null;
+    if (d >= segs[segs.length - 1].distM) return Math.round(segs[segs.length - 1].elev * 10) / 10;
+    let i = 1;
+    while (i < segs.length - 1 && segs[i].distM < d) i++;
+    const a = segs[i - 1], b = segs[i];
+    const f = b.distM > a.distM ? Math.max(0, Math.min(1, (d - a.distM) / (b.distM - a.distM))) : 0;
+    return Math.round((a.elev + (b.elev - a.elev) * f) * 10) / 10;
   }
 
   function updateLiveBar() {
@@ -2359,7 +2375,11 @@
           <div class="history-title">${it.workout ? '🏁 ' + escapeHTML(it.workout) + ' · ' : ''}${it.route}</div>
           <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+${it.hrAvg ? ` • ❤ ${it.hrAvg} moy / ${it.hrMax} max` : ''}${it.record ? ' • <strong style="color:var(--green)">🏆 nouveau record</strong>' : ''}</div>
         </div>
-        <button class="btn btn-sm btn-danger" style="flex:0;min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          ${it.track && it.track.length > 1 ? `<button class="btn btn-sm" style="min-width:auto;" onclick="exportSession(${it.id}, 'tcx')" title="Exporter pour Strava">TCX</button>
+          <button class="btn btn-sm" style="min-width:auto;" onclick="exportSession(${it.id}, 'fit')" title="Exporter pour Garmin / Strava">FIT</button>` : ''}
+          <button class="btn btn-sm btn-danger" style="min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
+        </div>
       </div>
     `).join('');
   }
@@ -2637,6 +2657,150 @@
   }
   function testCoach() {
     speak(`Kilomètre 3. 15 minutes 20 secondes. Dernier kilomètre en ${sayPace(300)}. Côte dans 300 mètres : 600 mètres à 5 pour cent de moyenne.`, true, true);
+  }
+
+  /* =========================================================
+     6d. EXPORT .TCX / .FIT (Strava, Garmin Connect…)
+     Trace : [temps (s), distance (m), FC, vitesse (km/h), pente (%), altitude (m)]
+     ========================================================= */
+  function exportBaseName(it) {
+    const d = new Date(it.startedAt || it.id);
+    const p = n => String(n).padStart(2, '0');
+    return `course-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+  function exportStats(it) {
+    const tr = it.track;
+    const last = tr[tr.length - 1];
+    const hrs = tr.map(p => p[2]).filter(Boolean);
+    let ascent = 0;
+    for (let i = 1; i < tr.length; i++) if (tr[i][5] != null && tr[i - 1][5] != null && tr[i][5] > tr[i - 1][5]) ascent += tr[i][5] - tr[i - 1][5];
+    return {
+      start: it.startedAt || it.id,
+      totalSec: last[0], distM: last[1],
+      maxSpeed: Math.max(...tr.map(p => p[3] || 0)) / 3.6,
+      hrAvg: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null,
+      hrMax: hrs.length ? Math.max(...hrs) : null,
+      ascent: Math.round(it.elev != null ? it.elev : ascent)
+    };
+  }
+
+  function buildTCX(it) {
+    const st = exportStats(it);
+    const iso = t => new Date(st.start + t * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const esc = t => String(t).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+    const pts = it.track.map(p => `          <Trackpoint>
+            <Time>${iso(p[0])}</Time>${p[5] != null ? `\n            <AltitudeMeters>${p[5].toFixed(1)}</AltitudeMeters>` : ''}
+            <DistanceMeters>${p[1].toFixed(1)}</DistanceMeters>${p[2] ? `\n            <HeartRateBpm><Value>${p[2]}</Value></HeartRateBpm>` : ''}
+            <Extensions><ns3:TPX><ns3:Speed>${((p[3] || 0) / 3.6).toFixed(3)}</ns3:Speed></ns3:TPX></Extensions>
+          </Trackpoint>`).join('\n');
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2 http://www.garmin.com/xmlschemas/TrainingCenterDatabasev2.xsd">
+  <Activities>
+    <Activity Sport="Running">
+      <Id>${iso(0)}</Id>
+      <Lap StartTime="${iso(0)}">
+        <TotalTimeSeconds>${st.totalSec.toFixed(1)}</TotalTimeSeconds>
+        <DistanceMeters>${st.distM.toFixed(1)}</DistanceMeters>
+        <MaximumSpeed>${st.maxSpeed.toFixed(3)}</MaximumSpeed>
+        <Calories>0</Calories>${st.hrAvg ? `
+        <AverageHeartRateBpm><Value>${st.hrAvg}</Value></AverageHeartRateBpm>
+        <MaximumHeartRateBpm><Value>${st.hrMax}</Value></MaximumHeartRateBpm>` : ''}
+        <Intensity>Active</Intensity>
+        <TriggerMethod>Manual</TriggerMethod>
+        <Track>
+${pts}
+        </Track>
+        <Notes>${esc(`Tapis Domyos T900C · ${it.workout ? it.workout + ' · ' : ''}${it.route}`)}</Notes>
+      </Lap>
+      <Notes>${esc(`Tapis Domyos T900C · ${it.route}`)}</Notes>
+      <Creator xsi:type="Device_t">
+        <Name>Zwift Perso T900C</Name>
+        <UnitId>0</UnitId>
+        <ProductID>0</ProductID>
+        <Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version>
+      </Creator>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>
+`;
+  }
+
+  // ----- Encodeur FIT minimal (activité course sur tapis) -----
+  const FIT_EPOCH = 631065600; // 31/12/1989 en secondes Unix
+  const FIT_CRC_TABLE = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+  function fitCrc(bytes, crc = 0) {
+    for (const b of bytes) {
+      let tmp = FIT_CRC_TABLE[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ FIT_CRC_TABLE[b & 0xF];
+      tmp = FIT_CRC_TABLE[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ FIT_CRC_TABLE[(b >> 4) & 0xF];
+    }
+    return crc;
+  }
+  // Types de base FIT : [code, taille, valeur invalide]
+  const FT = { enum: [0x00, 1, 0xFF], u8: [0x02, 1, 0xFF], s16: [0x83, 2, 0x7FFF], u16: [0x84, 2, 0xFFFF], u32: [0x86, 4, 0xFFFFFFFF], u32z: [0x8C, 4, 0] };
+
+  function buildFIT(it) {
+    const st = exportStats(it);
+    const ts0 = Math.round(st.start / 1000) - FIT_EPOCH;
+    const out = [];
+    const u = (v, n) => { for (let i = 0; i < n; i++) out.push((v >>> (8 * i)) & 0xFF); };
+    const defs = {};
+    let nextLocal = 0;
+    // msg(global, [[numéro de champ, type, valeur], ...]) : écrit la définition au premier usage
+    function msg(name, global, fields) {
+      const sig = name + ':' + fields.map(f => f[0]).join(',');
+      if (!(sig in defs)) {
+        defs[sig] = nextLocal++ & 0x0F;
+        out.push(0x40 | defs[sig], 0, 0); u(global, 2); out.push(fields.length);
+        for (const [num, t] of fields) out.push(num, FT[t][1], FT[t][0]);
+      }
+      out.push(defs[sig]);
+      for (const [, t, v] of fields) {
+        const ok = v !== null && v !== undefined && !Number.isNaN(v);
+        let val = ok ? Math.round(v) : FT[t][2];
+        if (t === 's16' && val < 0) val = 0x10000 + val;
+        u(val, FT[t][1]);
+      }
+    }
+    const tEnd = ts0 + Math.round(st.totalSec);
+    msg('file_id', 0, [[0, 'enum', 4], [1, 'u16', 255], [2, 'u16', 0], [3, 'u32z', 900], [4, 'u32', ts0]]);
+    msg('event', 21, [[253, 'u32', ts0], [0, 'enum', 0], [1, 'enum', 0]]); // timer start
+    for (const p of it.track) {
+      msg('record', 20, [[253, 'u32', ts0 + p[0]], [5, 'u32', p[1] * 100], [6, 'u16', (p[3] || 0) / 3.6 * 1000],
+        [3, 'u8', p[2] || null], [2, 'u16', p[5] != null ? (p[5] + 500) * 5 : null], [9, 's16', p[4] != null ? p[4] * 100 : null]]);
+    }
+    msg('event', 21, [[253, 'u32', tEnd], [0, 'enum', 0], [1, 'enum', 4]]); // timer stop_all
+    const common = [[2, 'u32', ts0], [7, 'u32', st.totalSec * 1000], [8, 'u32', st.totalSec * 1000], [9, 'u32', st.distM * 100]];
+    msg('lap', 19, [[253, 'u32', tEnd], ...common, [0, 'enum', 9], [1, 'enum', 1], [25, 'enum', 1], [39, 'enum', 1],
+      [15, 'u8', st.hrAvg], [16, 'u8', st.hrMax], [21, 'u16', st.ascent], [254, 'u16', 0]]);
+    msg('session', 18, [[253, 'u32', tEnd], ...common, [0, 'enum', 8], [1, 'enum', 1], [5, 'enum', 1], [6, 'enum', 1],
+      [25, 'u16', 0], [26, 'u16', 1], [16, 'u8', st.hrAvg], [17, 'u8', st.hrMax], [22, 'u16', st.ascent],
+      [14, 'u16', st.totalSec > 0 ? st.distM / st.totalSec * 1000 : null], [15, 'u16', st.maxSpeed * 1000], [254, 'u16', 0]]);
+    const tzOffset = -new Date(st.start).getTimezoneOffset() * 60;
+    msg('activity', 34, [[253, 'u32', tEnd], [0, 'u32', st.totalSec * 1000], [1, 'u16', 1], [2, 'enum', 0], [3, 'enum', 26], [4, 'enum', 1], [5, 'u32', tEnd + tzOffset]]);
+
+    const header = [14, 0x20];
+    const hu = (v, n) => { for (let i = 0; i < n; i++) header.push((v >>> (8 * i)) & 0xFF); };
+    hu(2132, 2); hu(out.length, 4); header.push(0x2E, 0x46, 0x49, 0x54); // ".FIT"
+    hu(fitCrc(header), 2);
+    const all = header.concat(out);
+    const crc = fitCrc(all);
+    all.push(crc & 0xFF, (crc >> 8) & 0xFF);
+    return new Uint8Array(all);
+  }
+
+  function downloadBlob(name, blob) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function exportSession(id, fmt) {
+    const it = getHistory().find(x => x.id === id);
+    if (!it || !it.track || it.track.length < 2) { alert('Pas de trace détaillée pour cette séance.'); return; }
+    if (fmt === 'fit') downloadBlob(exportBaseName(it) + '.fit', new Blob([buildFIT(it)], { type: 'application/vnd.ant.fit' }));
+    else downloadBlob(exportBaseName(it) + '.tcx', new Blob([buildTCX(it)], { type: 'application/vnd.garmin.tcx+xml' }));
   }
 
   /* =========================================================
