@@ -530,6 +530,8 @@
       <div class="btn-row" style="margin-top:10px;">
         <button class="btn btn-sm" onclick="sendDomyosHandshake()">Envoyer Handshake</button>
         <button class="btn btn-sm" onclick="sendDomyosPoll()">Poll (F0 AC)</button>
+        <button class="btn btn-sm" onclick="startDomyosTape()">Démarrer bande</button>
+        <button class="btn btn-sm" onclick="stopDomyosTape()">Arrêter bande</button>
         <button class="btn btn-sm" onclick="testIncline(0)">Pente 0%</button>
         <button class="btn btn-sm" onclick="testIncline(3)">Pente 3%</button>
       </div>
@@ -790,48 +792,146 @@
     return sum & 0xFF;
   }
 
-  async function writeDomyosBytes(arr) {
-    if (!bleConnected || !bleWriteChar) {
-      logBLE('Non connecté : envoi annulé.');
-      return;
-    }
-    try {
-      const data = new Uint8Array(arr);
-      if (bleWriteChar.properties.writeWithoutResponse) {
-        await bleWriteChar.writeValueWithoutResponse(data);
-      } else {
-        await bleWriteChar.writeValue(data);
+  /* Protocole Domyos (repris de qdomyos-zwift, domyostreadmill.cpp) :
+     - les écritures partent une par une ; après une trame "complète" on attend
+       la réponse du tapis (300 ms max) avant d'envoyer la suivante ;
+     - les trames > 20 octets sont coupées en 20 + reste ;
+     - télémétrie F0 BC sur 26 octets (souvent reçue en 20 + 6). */
+  const DOMYOS = {
+    init1: [0xF0, 0xC8, 0x01, 0xB9],
+    init2: [0xF0, 0xC9, 0xB9],
+    start1: [0xF0, 0xA3, 0x93],
+    start2: [0xF0, 0xA4, 0x94],
+    start3: [0xF0, 0xA5, 0x95],
+    start4: [0xF0, 0xAB, 0x9B],
+    start5: [0xF0, 0xC4, 0x03, 0xB7],
+    btWord: [0xF0, 0xCB, 0x02, 0x00, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x00,
+             0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xB6],
+    startTape: [0xF0, 0xAD, 0xFF, 0xFF, 0x00, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x01, 0xFF,
+                0xFF, 0xFF, 0x94],
+    startTape2: [0xF0, 0xCB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x00, 0x14, 0x01, 0xFF, 0xFF,
+                 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xBD],
+    stopTape: [0xF0, 0xC8, 0x00, 0xB8],
+    noOp: [0xF0, 0xAC, 0x9C]
+  };
+
+  let domyosQueue = Promise.resolve();
+  let domyosResponseWaiter = null;
+  let domyosLastPacket = null;
+  let domyosIncomplete = false;
+  let domyosPollTick = 0;
+  let domyosBusy = 0;
+
+  function waitDomyosResponse(ms) {
+    return new Promise(resolve => {
+      const t = setTimeout(() => { domyosResponseWaiter = null; resolve(false); }, ms);
+      domyosResponseWaiter = () => { clearTimeout(t); domyosResponseWaiter = null; resolve(true); };
+    });
+  }
+
+  async function rawWrite(bytes) {
+    const data = new Uint8Array(bytes);
+    if (bleWriteChar.properties.writeWithoutResponse) await bleWriteChar.writeValueWithoutResponse(data);
+    else await bleWriteChar.writeValue(data);
+  }
+
+  // Envoie une trame complète (découpée si > 20 octets), puis attend la réponse.
+  function writeDomyosBytes(arr, label = '') {
+    domyosBusy++;
+    const job = domyosQueue.then(async () => {
+      if (!bleConnected || !bleWriteChar) return;
+      try {
+        for (let i = 0; i < arr.length; i += 20) {
+          const part = arr.slice(i, i + 20);
+          const last = i + 20 >= arr.length;
+          const waiter = last ? waitDomyosResponse(300) : null;
+          await rawWrite(part);
+          logBLE(`TX → ${toHex(part)}${label && last ? '  // ' + label : ''}`);
+          if (waiter) await waiter;
+        }
+      } catch (e) {
+        logBLE(`Erreur TX: ${e.message}`);
       }
-      logBLE(`TX → ${toHex(data)}`);
-    } catch (e) {
-      logBLE(`Erreur TX: ${e.message}`);
-    }
+    }).finally(() => { domyosBusy--; });
+    domyosQueue = job;
+    return job;
   }
 
+  function withChecksum(arr) {
+    const out = arr.slice();
+    out[out.length - 1] = domyosChecksum(out.slice(0, -1));
+    return out;
+  }
+
+  // Trame vitesse + inclinaison (23 octets) : vitesse et pente en dixièmes sur 2 octets
+  function domyosSpeedInclineFrame(speedKmh, inclinePct) {
+    const f = [0xF0, 0xAD, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+               0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
+    const sp = Math.round(Math.max(0, Math.min(22, speedKmh)) * 10);
+    const inc = Math.round(Math.max(0, Math.min(10, inclinePct)) * 10);
+    f[4] = (sp >> 8) & 0xFF; f[5] = sp & 0xFF;
+    f[13] = (inc >> 8) & 0xFF; f[14] = inc & 0xFF;
+    return withChecksum(f);
+  }
+
+  // Initialisation à la connexion (ne fait PAS démarrer le tapis)
   async function sendDomyosHandshake() {
-    // Trames classiques d'initialisation Domyos UART
-    await writeDomyosBytes([0xF0, 0xC0, 0x00, 0xB0]);
-    setTimeout(() => writeDomyosBytes([0xF0, 0xA0, 0x01, 0x01, 0x92]), 250);
+    for (const k of ['init1', 'init2', 'start1', 'start2', 'start3', 'start4', 'start5']) {
+      writeDomyosBytes(DOMYOS[k], 'init');
+    }
+    return writeDomyosBytes(DOMYOS.btWord, 'affiche BT sur la console');
   }
 
+  // Démarrage de la bande (comme le bouton START de la console)
+  async function startDomyosTape() {
+    const speed = Math.max(state.speedKmh || 0, 1);
+    const inc = Math.max(0, state.treadmillIncline || 0);
+    logBLE('Démarrage du tapis...');
+    for (const k of ['init1', 'init2', 'start1', 'start2', 'start3', 'start4', 'start5']) writeDomyosBytes(DOMYOS[k], 'init');
+    writeDomyosBytes(domyosSpeedInclineFrame(speed, inc), 'vitesse/pente');
+    writeDomyosBytes(DOMYOS.btWord, 'BT');
+    writeDomyosBytes(DOMYOS.startTape, 'start tape');
+    writeDomyosBytes(DOMYOS.startTape2, 'start tape');
+    return writeDomyosBytes(domyosSpeedInclineFrame(speed, inc), 'vitesse/pente');
+  }
+
+  async function stopDomyosTape() {
+    logBLE('Arrêt du tapis...');
+    return writeDomyosBytes(DOMYOS.stopTape, 'stop tape');
+  }
+
+  // Mise à jour de l'affichage de la console (temps, distance, pente, vitesse)
+  function domyosDisplayFrame() {
+    const d = [0xF0, 0xCB, 0x03, 0x00, 0x00, 0xFF, 0x01, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x00,
+               0x01, 0x00, 0x05, 0x01, 0x01, 0x00, 0x0C, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00];
+    const el = Math.floor(state.elapsedSec || 0);
+    if (el > 5999) { d[3] = Math.floor(el / 3600) & 0xFF; d[4] = Math.floor(el / 60) % 60; }
+    else { d[3] = Math.floor(el / 60) & 0xFF; d[4] = el % 60; }
+    const km = (state.distanceM || 0) / 1000;
+    if (km < 10) { const v = Math.round(km * 100); d[7] = (v >> 8) & 0xFF; d[8] = v & 0xFF; d[9] = 0x02; }
+    else if (km < 100) { const v = Math.round(km * 10); d[7] = (v >> 8) & 0xFF; d[8] = v & 0xFF; d[9] = 0x01; }
+    else { const v = Math.round(km); d[7] = (v >> 8) & 0xFF; d[8] = v & 0xFF; d[9] = 0x00; }
+    d[16] = Math.round((state.treadmillIncline || 0) * 10) & 0xFF;
+    d[20] = Math.round((state.speedKmh || 0) * 10) & 0xFF;
+    return withChecksum(d);
+  }
+
+  // Appelé toutes les 500 ms : affichage console 1 fois/s, sinon "noOp" pour recevoir la télémétrie
   async function sendDomyosPoll() {
-    await writeDomyosBytes([0xF0, 0xAC, 0x9C]);
+    if (domyosIncomplete || domyosBusy > 2) return;
+    domyosPollTick++;
+    if (domyosPollTick % 2 === 0) return writeDomyosBytes(domyosDisplayFrame(), 'affichage');
+    return writeDomyosBytes(DOMYOS.noOp, 'noOp');
   }
 
   async function sendDomyosIncline(gradePct) {
-    const clamped = Math.max(0, Math.min(10, Math.round(gradePct)));
+    // Le T900C ne gère que des pas de 0,5 %
+    const clamped = Math.max(0, Math.min(10, Math.round(gradePct * 2) / 2));
     const now = Date.now();
     if (clamped === lastSentIncline || (now - lastInclineSentAt) < 1800) return;
-
-    // Format standard Domyos (inclinaison en % entier ou dixièmes selon firmware)
-    // Trame F0 AD ... : inclinaison encodée en 0.5% ou 1% selon révision T900C
-    const speedByte = Math.round(state.speedKmh * 10);
-    const incVal = clamped;
-    const payload = [0xF0, 0xAD, 0xFF, 0xFF, 0x00, speedByte, 0xFF, 0xFF, incVal, 0xFF, 0xFF, 0xFF];
-    payload.push(domyosChecksum(payload));
     lastSentIncline = clamped;
     lastInclineSentAt = now;
-    await writeDomyosBytes(payload);
+    await writeDomyosBytes(domyosSpeedInclineFrame(state.speedKmh, clamped), `pente ${clamped}%`);
   }
 
   function testIncline(pct) {
@@ -841,26 +941,46 @@
   }
 
   function parseDomyosNotification(event) {
-    const val = new Uint8Array(event.target.value.buffer);
+    const dv = event.target.value;
+    let val = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice();
     logBLE(`RX ← ${toHex(val)}`);
 
-    // Décodage trame télémétrie Domyos (header 0xF0 0xBC, longueur >= 16 octets)
-    if (val.length >= 10 && val[0] === 0xF0 && val[1] === 0xBC) {
-      // Sur les consoles Domyos T900/T540, l'octet 7 est souvent la vitesse (dixièmes de km/h)
-      // et l'octet 3 ou 8 l'inclinaison. On vérifie que les valeurs sont plausibles.
-      const rawSpeed = val[7];
-      if (rawSpeed !== undefined && rawSpeed <= 220) {
-        const kmh = rawSpeed / 10;
-        state.speedKmh = kmh;
-        if (kmh > 0.2 && !state.running) {
-          state.running = true;
-          updateRunButton();
-        }
-      }
-      if (val[3] !== undefined && val[3] <= 150) {
-        state.treadmillIncline = val[3] / 10;
-      }
+    // Une trame complète (≠ 20 octets) libère l'écriture suivante
+    if (val.length !== 20 && domyosResponseWaiter) domyosResponseWaiter();
+
+    // Recollage des trames coupées en 20 + 6 (F0 BC) ou 20 + 7 (F0 DB)
+    const lp = domyosLastPacket;
+    if (lp && lp.length === 20 && lp[0] === 0xF0 &&
+        ((lp[1] === 0xBC && val.length === 6) || (lp[1] === 0xDB && val.length === 7))) {
+      const merged = new Uint8Array(lp.length + val.length);
+      merged.set(lp); merged.set(val, lp.length);
+      val = merged;
+      domyosIncomplete = false;
     }
+    domyosLastPacket = val;
+
+    if (val.length !== 26) {
+      if (val.length === 20 && val[0] === 0xF0 && (val[1] === 0xBC || val[1] === 0xDB)) domyosIncomplete = true;
+      return;
+    }
+
+    // Boutons de la console
+    const btn = val[22];
+    if (btn === 0x06) { logBLE('Bouton START de la console'); startDomyosTape(); if (!state.running) { state.running = true; updateRunButton(); } }
+    else if (btn === 0x07) { logBLE('Bouton STOP de la console'); stopDomyosTape(); }
+
+    if (val[1] !== 0xBC) return;
+
+    const kmh = val[7] / 10;
+    if (kmh <= 25) {
+      state.speedKmh = kmh;
+      if (kmh > 0.2 && !state.running) { state.running = true; updateRunButton(); }
+    }
+    const rawInc = (val[2] << 8) | val[3];
+    let inc = rawInc > 10000 ? (rawInc - 65512) / 10 : (rawInc - 1000) / 10;
+    if (inc < 0) inc = 0;
+    if (inc <= 15) state.treadmillIncline = inc;
+    document.getElementById('bleStateText').textContent = `Connecté · ${kmh.toFixed(1)} km/h · ${inc.toFixed(1)} %`;
   }
 
   async function toggleBLE(showAll = false) {
@@ -925,7 +1045,7 @@
         if (pollInterval) clearInterval(pollInterval);
         pollInterval = setInterval(() => {
           if (bleConnected && bleProtocol === 'domyos') sendDomyosPoll();
-        }, 1000);
+        }, 500);
       } else {
         let ftms = null;
         try { ftms = await bleServer.getPrimaryService(FTMS_SERVICE_UUID); } catch (e) { ftms = null; }
@@ -1110,6 +1230,9 @@
 
   function toggleRun() {
     state.running = !state.running;
+    if (bleConnected && bleProtocol === 'domyos') {
+      if (state.running) startDomyosTape(); else stopDomyosTape();
+    }
     if (state.running && !bleConnected && state.speedKmh === 0) {
       state.speedKmh = state.simSpeedKmh;
     }
