@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Zwift Perso — Domyos T900C</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #131c31;
+      --panel-light: #1e293b;
+      --accent: #f97316;
+      --accent-glow: rgba(249, 115, 22, 0.35);
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #273449;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 8px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: 0.3px;
+    }
+
+    .brand span {
+      color: var(--accent);
+    }
+
+    .ble-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #1d4ed8;
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .ble-btn.connected { background: #15803d; }
+    .ble-btn:active { transform: scale(0.96); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #93c5fd;
+    }
+    .ble-btn.connected .dot { background: #86efac; box-shadow: 0 0 6px #86efac; }
+
+    /* Tabs */
+    nav.tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    nav.tabs button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      padding: 11px 4px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border-bottom: 3px solid transparent;
+      cursor: pointer;
+    }
+
+    nav.tabs button.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(249, 115, 22, 0.08);
+    }
+
+    main {
+      flex: 1;
+      padding: 12px;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* Canvas wrapper */
+    .scene-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+
+    .scene-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.72rem;
+      background: var(--panel-light);
+      color: var(--cyan);
+    }
+    .badge.sim { color: #fbbf24; }
+    .badge.ble { color: #4ade80; }
+
+    #worldCanvas {
+      width: 100%;
+      height: 220px;
+      display: block;
+      background: #0f172a;
+    }
+
+    #profileCanvas {
+      width: 100%;
+      height: 74px;
+      display: block;
+      background: #0c1425;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Metrics Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .metric {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .metric-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .metric-val {
+      font-size: 1.35rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-unit {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .val-orange { color: var(--accent); }
+    .val-cyan { color: var(--cyan); }
+    .val-green { color: var(--green); }
+
+    /* Controls Card */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .card h3 {
+      margin: 0 0 10px 0;
+      font-size: 0.92rem;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      flex: 1;
+      min-width: 72px;
+      background: var(--panel-light);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    .btn-success {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+    .btn-sm {
+      padding: 7px 10px;
+      font-size: 0.78rem;
+    }
+
+    .sim-controls {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .control-label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Form elements */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    select, input[type="file"], input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 10px;
+      font-size: 0.88rem;
+      width: 100%;
+    }
+
+    /* Toggle switch */
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+    .toggle-row:last-child { border-bottom: none; }
+
+    /* History list */
+    .history-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .history-title { font-weight: 700; font-size: 0.88rem; }
+    .history-meta { font-size: 0.76rem; color: var(--muted); margin-top: 3px; }
+
+    /* Debug log */
+    .log-box {
+      background: #050914;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      height: 220px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      line-height: 1.45;
+      color: #a5f3fc;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .warn-box {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.76rem;
+      line-height: 1.4;
+      margin-bottom: 10px;
+    }
+
+    /* Landscape optimization for Pixel Fold / phone */
+    @media (min-width: 740px) {
+      #worldCanvas { height: 260px; }
+      .metrics-grid { grid-template-columns: repeat(6, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">🏃 <span>ZWIFT</span> PERSO <small style="color:var(--muted);font-weight:600;font-size:0.72rem;">T900C</small></div>
+  <button id="bleBtn" class="ble-btn" onclick="toggleBLE()">
+    <span class="dot"></span>
+    <span id="bleBtnText">Connecter T900C</span>
+  </button>
+</header>
+
+<nav class="tabs">
+  <button class="active" onclick="switchTab('run', this)">Course</button>
+  <button onclick="switchTab('routes', this)">Parcours</button>
+  <button onclick="switchTab('history', this)">Historique</button>
+  <button onclick="switchTab('debug', this)">Debug BLE</button>
+</nav>
+
+<main>
+  <!-- TAB 1: COURSE -->
+  <section id="tab-run" class="tab-pane active">
+    <div class="scene-card">
+      <div class="scene-top-bar">
+        <div id="routeTitle" style="font-weight:700;">10 km — Parcours Vallonné</div>
+        <span id="modeBadge" class="badge sim">MODE SIMULATION</span>
+      </div>
+      <canvas id="worldCanvas"></canvas>
+      <canvas id="profileCanvas"></canvas>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric">
+        <div class="metric-label">Vitesse</div>
+        <div class="metric-val val-orange" id="mSpeed">0.0</div>
+        <div class="metric-unit">km/h</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Allure</div>
+        <div class="metric-val" id="mPace">--:--</div>
+        <div class="metric-unit">min/km</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Distance</div>
+        <div class="metric-val val-cyan" id="mDist">0.00</div>
+        <div class="metric-unit" id="mDistTotal">/ 10.0 km</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Temps</div>
+        <div class="metric-val" id="mTime">00:00</div>
+        <div class="metric-unit">mm:ss</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Pente</div>
+        <div class="metric-val val-green" id="mGrade">0.0%</div>
+        <div class="metric-unit" id="mNextGrade">Proch: 0.0%</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Dénivelé +</div>
+        <div class="metric-val" id="mElev">0</div>
+        <div class="metric-unit">m D+</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="btn-row">
+        <button id="startPauseBtn" class="btn btn-primary" onclick="toggleRun()">▶ Démarrer</button>
+        <button class="btn btn-success" onclick="finishSession()">✓ Terminer & Sauver</button>
+        <button class="btn btn-danger" onclick="resetSession()">↺ Reset</button>
+      </div>
+
+      <div class="sim-controls" id="simControls">
+        <div class="control-label">
+          <span>Commandes Simulation (quand T900C non connecté)</span>
+          <span id="simSpeedLabel">0.0 km/h</span>
+        </div>
+        <div class="btn-row" style="margin-bottom:8px;">
+          <button class="btn btn-sm" onclick="setSimSpeed(5.0)">Marche 5</button>
+          <button class="btn btn-sm" onclick="setSimSpeed(9.5)">Footing 9.5</button>
+          <button class="btn btn-sm" onclick="setSimSpeed(12.0)">Seuil 12</button>
+          <button class="btn btn-sm" onclick="setSimSpeed(15.0)">Rapide 15</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="adjustSimSpeed(-0.5)">- 0.5 km/h</button>
+          <button class="btn btn-sm" onclick="adjustSimSpeed(0.5)">+ 0.5 km/h</button>
+          <button class="btn btn-sm" onclick="setSimSpeed(0)">Stop (0)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: PARCOURS -->
+  <section id="tab-routes" class="tab-pane">
+    <div class="card">
+      <h3>Générateur automatique de parcours</h3>
+      <div class="form-grid">
+        <label class="field">
+          Distance cible
+          <select id="genDist">
+            <option value="5">5 km</option>
+            <option value="10" selected>10 km</option>
+            <option value="15">15 km</option>
+            <option value="21.1">Semi-Marathon (21.1 km)</option>
+          </select>
+        </label>
+        <label class="field">
+          Profil de relief (T900C : 0–10%)
+          <select id="genProfile">
+            <option value="flat">Roulant (0% – 2%)</option>
+            <option value="rolling" selected>Vallonné (0% – 5%)</option>
+            <option value="hills">Côtes / Trail (0% – 9%)</option>
+            <option value="intervals">Fractionné Côtes (alterné)</option>
+          </select>
+        </label>
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="generateAndLoadRoute()">🎲 Générer un nouveau parcours</button>
+    </div>
+
+    <div class="card">
+      <h3>Importer un parcours GPX local</h3>
+      <p style="font-size:0.78rem;color:var(--muted);margin:0 0 10px 0;">
+        Chargez n'importe quel fichier <code>.gpx</code> depuis votre téléphone (ex: votre prochaine course sur route ou trail). Les pentes négatives sont ramenées à 0 % et les montées plafonnées à 10 % pour le T900C.
+      </p>
+      <input type="file" id="gpxInput" accept=".gpx,application/gpx+xml" onchange="handleGPXUpload(event)" />
+    </div>
+
+    <div class="card">
+      <h3>Aperçu du parcours actif</h3>
+      <div id="routeSummary" style="font-size:0.84rem;color:var(--muted);line-height:1.5;"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: HISTORIQUE -->
+  <section id="tab-history" class="tab-pane">
+    <div class="card">
+      <h3>
+        <span>Mes séances locales</span>
+        <button class="btn btn-sm btn-danger" style="flex:0;" onclick="clearHistory()">Tout effacer</button>
+      </h3>
+      <div id="historyList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: DEBUG BLE -->
+  <section id="tab-debug" class="tab-pane">
+    <div class="warn-box">
+      ⚠️ <strong>Sécurité T900C :</strong> Testez toujours l'envoi de commandes d'inclinaison <strong>à vide (personne sur le tapis)</strong> avec la clé de sécurité en place. Pensez à fermer <em>nRF Connect</em> avant de connecter Chrome.
+    </div>
+
+    <div class="card">
+      <h3>Options Protocole Domyos T900C</h3>
+      <div class="toggle-row">
+        <span>Pilotage auto de l'inclinaison selon le parcours</span>
+        <input type="checkbox" id="autoInclineToggle" checked style="width:20px;height:20px;accent-color:var(--accent);" />
+      </div>
+      <div class="toggle-row">
+        <span>Service UART : <code style="color:var(--cyan);font-size:0.74rem;">49535343-fe7d-...</code></span>
+        <span id="bleStateText" style="font-size:0.78rem;color:var(--muted);">Déconnecté</span>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-sm" onclick="sendDomyosHandshake()">Envoyer Handshake</button>
+        <button class="btn btn-sm" onclick="sendDomyosPoll()">Poll (F0 AC)</button>
+        <button class="btn btn-sm" onclick="testIncline(0)">Pente 0%</button>
+        <button class="btn btn-sm" onclick="testIncline(3)">Pente 3%</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>
+        <span>Journal des trames Hex (BLE)</span>
+        <button class="btn btn-sm" style="flex:0;" onclick="clearLog()">Vider</button>
+      </h3>
+      <div id="bleLog" class="log-box">Prêt. Appuyez sur "Connecter T900C" en haut à droite (Chrome Android HTTPS requis).\n</div>
+    </div>
+  </section>
+</main>
+
+<script>
+  /* =========================================================
+     1. CONSTANTES BLE DOMYOS T900C (Microchip Transparent UART)
+     ========================================================= */
+  const BLE_SERVICE_UUID = '49535343-fe7d-4ae5-8fa9-9fafd205e455';
+  const BLE_NOTIFY_UUID  = '49535343-1e4d-4bd9-ba61-23c647249616';
+  const BLE_WRITE_UUID   = '49535343-8841-43f4-a8d4-ecbe34729bb3';
+
+  let bleDevice = null;
+  let bleServer = null;
+  let bleWriteChar = null;
+  let bleNotifyChar = null;
+  let bleConnected = false;
+  let pollInterval = null;
+  let lastSentIncline = -1;
+  let lastInclineSentAt = 0;
+
+  /* =========================================================
+     2. ETAT DE LA COURSE & PARCOURS
+     ========================================================= */
+  const state = {
+    running: false,
+    speedKmh: 0,
+    simSpeedKmh: 9.5,
+    distanceM: 0,
+    elapsedSec: 0,
+    elevGainM: 0,
+    currentGrade: 0,
+    treadmillIncline: 0,
+    route: null,
+    runnerPhase: 0,
+    worldOffset: 0,
+    clouds: [
+      { x: 60, y: 35, s: 1.0 },
+      { x: 240, y: 24, s: 0.75 },
+      { x: 460, y: 42, s: 1.15 },
+      { x: 690, y: 28, s: 0.85 }
+    ],
+    trees: []
+  };
+
+  for (let i = 0; i < 18; i++) {
+    state.trees.push({
+      x: i * 95 + Math.random() * 40,
+      scale: 0.7 + Math.random() * 0.65,
+      type: i % 3
+    });
+  }
+
+  /* =========================================================
+     3. GENERATEUR DE PARCOURS & PARSER GPX
+     ========================================================= */
+  function generateRoute(totalKm, profile) {
+    const stepM = 200;
+    const count = Math.ceil((totalKm * 1000) / stepM);
+    const segments = [];
+    let elev = 100;
+    let totalGain = 0;
+
+    const labels = {
+      flat: 'Roulant',
+      rolling: 'Vallonné',
+      hills: 'Côtes / Trail',
+      intervals: 'Fractionné Côtes'
+    };
+
+    for (let i = 0; i <= count; i++) {
+      const distM = Math.min(i * stepM, totalKm * 1000);
+      let grade = 0;
+
+      if (i === 0 || i === count) {
+        grade = 0;
+      } else if (profile === 'flat') {
+        grade = Math.max(0, Math.round((Math.sin(i * 0.45) * 1.0 + 0.8) * 2) / 2);
+      } else if (profile === 'rolling') {
+        const wave = Math.sin(i * 0.35) * 2.2 + Math.cos(i * 0.17) * 1.8 + 1.5;
+        grade = Math.max(0, Math.min(5, Math.round(wave * 2) / 2));
+      } else if (profile === 'hills') {
+        const wave = Math.sin(i * 0.28) * 4.0 + Math.sin(i * 0.62) * 2.5 + 3.0;
+        grade = Math.max(0, Math.min(9, Math.round(wave * 2) / 2));
+      } else if (profile === 'intervals') {
+        // 400m plat / 400m côte à 6%
+        grade = (Math.floor(i / 2) % 2 === 1) ? 6.0 : 0.5;
+      }
+
+      if (i > 0) {
+        const deltaH = (grade / 100) * stepM;
+        elev += deltaH;
+        if (deltaH > 0) totalGain += deltaH;
+      }
+
+      segments.push({ distM, grade, elev });
+    }
+
+    return {
+      name: `${totalKm} km — ${labels[profile] || 'Perso'}`,
+      totalM: totalKm * 1000,
+      totalGainM: Math.round(totalGain),
+      segments
+    };
+  }
+
+  function loadRoute(route) {
+    state.route = route;
+    document.getElementById('routeTitle').textContent = route.name;
+    document.getElementById('mDistTotal').textContent = `/ ${(route.totalM / 1000).toFixed(1)} km`;
+    const maxGrade = Math.max(...route.segments.map(s => s.grade));
+    document.getElementById('routeSummary').innerHTML =
+      `<strong>${route.name}</strong><br>` +
+      `Distance : ${(route.totalM / 1000).toFixed(2)} km • Dénivelé + estimé : ${route.totalGainM} m • Pente max : ${maxGrade.toFixed(1)}%<br>` +
+      `Nombre de segments : ${route.segments.length}`;
+    resetSession();
+  }
+
+  function generateAndLoadRoute() {
+    const dist = parseFloat(document.getElementById('genDist').value);
+    const prof = document.getElementById('genProfile').value;
+    loadRoute(generateRoute(dist, prof));
+    switchTab('run', document.querySelector('nav.tabs button'));
+  }
+
+  function haversineM(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function handleGPXUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const xml = new DOMParser().parseFromString(e.target.result, 'text/xml');
+        const pts = Array.from(xml.getElementsByTagName('trkpt'));
+        if (pts.length < 2) throw new Error('GPX invalide (moins de 2 points)');
+
+        const raw = [];
+        let cumDist = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const lat = parseFloat(pts[i].getAttribute('lat'));
+          const lon = parseFloat(pts[i].getAttribute('lon'));
+          const eleEl = pts[i].getElementsByTagName('ele')[0];
+          const ele = eleEl ? parseFloat(eleEl.textContent) : 100;
+          if (i > 0) {
+            cumDist += haversineM(raw[i-1].lat, raw[i-1].lon, lat, lon);
+          }
+          raw.push({ lat, lon, ele, distM: cumDist });
+        }
+
+        // Rééchantillonnage tous les 150m pour lisser la pente
+        const segments = [];
+        const step = 150;
+        let lastEle = raw[0].ele;
+        let totalGain = 0;
+        for (let d = 0; d <= cumDist; d += step) {
+          const pt = raw.find(p => p.distM >= d) || raw[raw.length - 1];
+          let grade = 0;
+          if (d > 0) {
+            const diff = pt.ele - lastEle;
+            if (diff > 0) totalGain += diff;
+            grade = Math.max(0, Math.min(10, Math.round(((diff / step) * 100) * 2) / 2));
+          }
+          lastEle = pt.ele;
+          segments.push({ distM: d, grade, elev: pt.ele });
+        }
+
+        const routeName = file.name.replace(/\.gpx$/i, '');
+        loadRoute({
+          name: `${routeName} (GPX)`,
+          totalM: Math.max(cumDist, 500),
+          totalGainM: Math.round(totalGain),
+          segments
+        });
+        switchTab('run', document.querySelector('nav.tabs button'));
+      } catch (err) {
+        alert('Erreur lecture GPX : ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function getGradeAtDistance(distM) {
+    if (!state.route || !state.route.segments.length) return { current: 0, next: 0 };
+    const segs = state.route.segments;
+    let idx = 0;
+    for (let i = 0; i < segs.length; i++) {
+      if (segs[i].distM <= distM) idx = i;
+      else break;
+    }
+    const nextIdx = Math.min(idx + 1, segs.length - 1);
+    return {
+      current: segs[idx].grade,
+      next: segs[nextIdx].grade
+    };
+  }
+
+  /* =========================================================
+     4. COMMUNICATION BLUETOOTH (DOMYOS T900C)
+     ========================================================= */
+  function logBLE(msg) {
+    const box = document.getElementById('bleLog');
+    const now = new Date().toLocaleTimeString('fr-FR', { hour12: false });
+    box.textContent += `[${now}] ${msg}\n`;
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function clearLog() {
+    document.getElementById('bleLog').textContent = '';
+  }
+
+  function toHex(uint8) {
+    return Array.from(uint8).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+  }
+
+  function domyosChecksum(bytes) {
+    let sum = 0;
+    for (let i = 0; i < bytes.length; i++) sum += bytes[i];
+    return sum & 0xFF;
+  }
+
+  async function writeDomyosBytes(arr) {
+    if (!bleConnected || !bleWriteChar) {
+      logBLE('Non connecté : envoi annulé.');
+      return;
+    }
+    try {
+      const data = new Uint8Array(arr);
+      if (bleWriteChar.properties.writeWithoutResponse) {
+        await bleWriteChar.writeValueWithoutResponse(data);
+      } else {
+        await bleWriteChar.writeValue(data);
+      }
+      logBLE(`TX → ${toHex(data)}`);
+    } catch (e) {
+      logBLE(`Erreur TX: ${e.message}`);
+    }
+  }
+
+  async function sendDomyosHandshake() {
+    // Trames classiques d'initialisation Domyos UART
+    await writeDomyosBytes([0xF0, 0xC0, 0x00, 0xB0]);
+    setTimeout(() => writeDomyosBytes([0xF0, 0xA0, 0x01, 0x01, 0x92]), 250);
+  }
+
+  async function sendDomyosPoll() {
+    await writeDomyosBytes([0xF0, 0xAC, 0x9C]);
+  }
+
+  async function sendDomyosIncline(gradePct) {
+    const clamped = Math.max(0, Math.min(10, Math.round(gradePct)));
+    const now = Date.now();
+    if (clamped === lastSentIncline || (now - lastInclineSentAt) < 1800) return;
+
+    // Format standard Domyos (inclinaison en % entier ou dixièmes selon firmware)
+    // Trame F0 AD ... : inclinaison encodée en 0.5% ou 1% selon révision T900C
+    const speedByte = Math.round(state.speedKmh * 10);
+    const incVal = clamped;
+    const payload = [0xF0, 0xAD, 0xFF, 0xFF, 0x00, speedByte, 0xFF, 0xFF, incVal, 0xFF, 0xFF, 0xFF];
+    payload.push(domyosChecksum(payload));
+    lastSentIncline = clamped;
+    lastInclineSentAt = now;
+    await writeDomyosBytes(payload);
+  }
+
+  function testIncline(pct) {
+    lastSentIncline = -1;
+    lastInclineSentAt = 0;
+    sendDomyosIncline(pct);
+  }
+
+  function parseDomyosNotification(event) {
+    const val = new Uint8Array(event.target.value.buffer);
+    logBLE(`RX ← ${toHex(val)}`);
+
+    // Décodage trame télémétrie Domyos (header 0xF0 0xBC, longueur >= 16 octets)
+    if (val.length >= 10 && val[0] === 0xF0 && val[1] === 0xBC) {
+      // Sur les consoles Domyos T900/T540, l'octet 7 est souvent la vitesse (dixièmes de km/h)
+      // et l'octet 3 ou 8 l'inclinaison. On vérifie que les valeurs sont plausibles.
+      const rawSpeed = val[7];
+      if (rawSpeed !== undefined && rawSpeed <= 220) {
+        const kmh = rawSpeed / 10;
+        state.speedKmh = kmh;
+        if (kmh > 0.2 && !state.running) {
+          state.running = true;
+          updateRunButton();
+        }
+      }
+      if (val[3] !== undefined && val[3] <= 150) {
+        state.treadmillIncline = val[3] / 10;
+      }
+    }
+  }
+
+  async function toggleBLE() {
+    if (bleConnected) {
+      if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+      onBLEDisconnected();
+      return;
+    }
+
+    if (!navigator.bluetooth) {
+      alert("Web Bluetooth n'est pas disponible ici. Ouvrez la page dans Chrome sur Android via un lien https://.");
+      return;
+    }
+
+    try {
+      logBLE('Recherche du Domyos T900C...');
+      bleDevice = await navigator.bluetooth.requestDevice({
+        filters: [
+          { namePrefix: 'DOMYOS' },
+          { namePrefix: 'Domyos' },
+          { services: [BLE_SERVICE_UUID] }
+        ],
+        optionalServices: [BLE_SERVICE_UUID]
+      });
+
+      bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
+      logBLE(`Connexion à ${bleDevice.name || 'T900C'}...`);
+      bleServer = await bleDevice.gatt.connect();
+      const service = await bleServer.getPrimaryService(BLE_SERVICE_UUID);
+      bleNotifyChar = await service.getCharacteristic(BLE_NOTIFY_UUID);
+      bleWriteChar = await service.getCharacteristic(BLE_WRITE_UUID);
+
+      await bleNotifyChar.startNotifications();
+      bleNotifyChar.addEventListener('characteristicvaluechanged', parseDomyosNotification);
+
+      bleConnected = true;
+      updateBLEUI();
+      logBLE('Connecté ! Envoi du handshake Domyos...');
+      await sendDomyosHandshake();
+
+      if (pollInterval) clearInterval(pollInterval);
+      pollInterval = setInterval(() => {
+        if (bleConnected) sendDomyosPoll();
+      }, 1000);
+
+    } catch (err) {
+      logBLE(`Erreur connexion BLE : ${err.message}`);
+    }
+  }
+
+  function onBLEDisconnected() {
+    bleConnected = false;
+    bleWriteChar = null;
+    bleNotifyChar = null;
+    if (pollInterval) clearInterval(pollInterval);
+    updateBLEUI();
+    logBLE('Tapis déconnecté.');
+  }
+
+  function updateBLEUI() {
+    const btn = document.getElementById('bleBtn');
+    const txt = document.getElementById('bleBtnText');
+    const badge = document.getElementById('modeBadge');
+    const st = document.getElementById('bleStateText');
+
+    if (bleConnected) {
+      btn.classList.add('connected');
+      txt.textContent = 'T900C Connecté';
+      badge.textContent = 'T900C EN DIRECT';
+      badge.className = 'badge ble';
+      st.textContent = 'Connecté';
+      st.style.color = '#4ade80';
+    } else {
+      btn.classList.remove('connected');
+      txt.textContent = 'Connecter T900C';
+      badge.textContent = 'MODE SIMULATION';
+      badge.className = 'badge sim';
+      st.textContent = 'Déconnecté';
+      st.style.color = 'var(--muted)';
+    }
+  }
+
+  /* =========================================================
+     5. CONTROLES DE COURSE & SIMULATION
+     ========================================================= */
+  function updateRunButton() {
+    const btn = document.getElementById('startPauseBtn');
+    btn.textContent = state.running ? '⏸ Pause' : '▶ Démarrer';
+  }
+
+  function toggleRun() {
+    state.running = !state.running;
+    if (state.running && !bleConnected && state.speedKmh === 0) {
+      state.speedKmh = state.simSpeedKmh;
+    }
+    if (!state.running && !bleConnected) {
+      state.speedKmh = 0;
+    }
+    updateRunButton();
+  }
+
+  function setSimSpeed(kmh) {
+    state.simSpeedKmh = Math.max(0, Math.min(22, kmh));
+    if (!bleConnected) {
+      state.speedKmh = state.simSpeedKmh;
+      if (kmh > 0 && !state.running) {
+        state.running = true;
+        updateRunButton();
+      } else if (kmh === 0) {
+        state.running = false;
+        updateRunButton();
+      }
+    }
+    document.getElementById('simSpeedLabel').textContent = `${state.simSpeedKmh.toFixed(1)} km/h`;
+  }
+
+  function adjustSimSpeed(delta) {
+    setSimSpeed(Math.round((state.simSpeedKmh + delta) * 10) / 10);
+  }
+
+  function resetSession() {
+    state.running = false;
+    if (!bleConnected) state.speedKmh = 0;
+    state.distanceM = 0;
+    state.elapsedSec = 0;
+    state.elevGainM = 0;
+    state.currentGrade = 0;
+    updateRunButton();
+    updateMetricsUI();
+  }
+
+  function formatTime(sec) {
+    const s = Math.floor(sec);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+    return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+  }
+
+  function formatPace(kmh) {
+    if (kmh < 0.5) return '--:--';
+    const minPerKm = 60 / kmh;
+    const m = Math.floor(minPerKm);
+    const s = Math.round((minPerKm - m) * 60);
+    if (s === 60) return `${m + 1}:00`;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function updateMetricsUI() {
+    document.getElementById('mSpeed').textContent = state.speedKmh.toFixed(1);
+    document.getElementById('mPace').textContent = formatPace(state.speedKmh);
+    document.getElementById('mDist').textContent = (state.distanceM / 1000).toFixed(2);
+    document.getElementById('mTime').textContent = formatTime(state.elapsedSec);
+    document.getElementById('mElev').textContent = Math.round(state.elevGainM);
+
+    const grades = getGradeAtDistance(state.distanceM);
+    state.currentGrade = grades.current;
+    document.getElementById('mGrade').textContent = `${grades.current.toFixed(1)}%`;
+    document.getElementById('mNextGrade').textContent = `Proch: ${grades.next.toFixed(1)}%`;
+  }
+
+  /* =========================================================
+     6. HISTORIQUE LOCAL (localStorage)
+     ========================================================= */
+  const STORAGE_KEY = 'zwift_t900c_history_v1';
+
+  function getHistory() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch { return []; }
+  }
+
+  function finishSession() {
+    if (state.distanceM < 50 && state.elapsedSec < 10) {
+      alert('Courez un peu avant de sauvegarder la séance.');
+      return;
+    }
+    const avgKmh = state.elapsedSec > 0 ? (state.distanceM / 1000) / (state.elapsedSec / 3600) : 0;
+    const item = {
+      id: Date.now(),
+      date: new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      route: state.route ? state.route.name : 'Course libre',
+      distKm: (state.distanceM / 1000).toFixed(2),
+      timeStr: formatTime(state.elapsedSec),
+      pace: formatPace(avgKmh),
+      elev: Math.round(state.elevGainM)
+    };
+    const list = getHistory();
+    list.unshift(item);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    renderHistory();
+    resetSession();
+    switchTab('history', document.querySelectorAll('nav.tabs button')[2]);
+  }
+
+  function renderHistory() {
+    const list = getHistory();
+    const container = document.getElementById('historyList');
+    if (!list.length) {
+      container.innerHTML = '<p style="font-size:0.84rem;color:var(--muted);margin:6px 0;">Aucune séance enregistrée pour le moment.</p>';
+      return;
+    }
+    container.innerHTML = list.map(it => `
+      <div class="history-item">
+        <div>
+          <div class="history-title">${it.route}</div>
+          <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+</div>
+        </div>
+        <button class="btn btn-sm btn-danger" style="flex:0;min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
+      </div>
+    `).join('');
+  }
+
+  function deleteHistory(id) {
+    const list = getHistory().filter(x => x.id !== id);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    renderHistory();
+  }
+
+  function clearHistory() {
+    if (!confirm('Supprimer tout l’historique local ?')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    renderHistory();
+  }
+
+  /* =========================================================
+     7. RENDU VISUEL : MONDE + PETIT BONHOMME + PROFIL
+     ========================================================= */
+  const worldCanvas = document.getElementById('worldCanvas');
+  const wCtx = worldCanvas.getContext('2d');
+  const profileCanvas = document.getElementById('profileCanvas');
+  const pCtx = profileCanvas.getContext('2d');
+
+  function resizeCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const wRect = worldCanvas.getBoundingClientRect();
+    worldCanvas.width = Math.max(300, Math.floor(wRect.width * dpr));
+    worldCanvas.height = Math.max(180, Math.floor(wRect.height * dpr));
+    wCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const pRect = profileCanvas.getBoundingClientRect();
+    profileCanvas.width = Math.max(300, Math.floor(pRect.width * dpr));
+    profileCanvas.height = Math.max(60, Math.floor(pRect.height * dpr));
+    pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvases);
+
+  function drawRunner(ctx, x, y, phase, speedKmh, gradeDeg) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-gradeDeg * 0.5);
+
+    const moving = speedKmh > 0.2;
+    const isRunning = speedKmh >= 7.0;
+    const amp = moving ? (isRunning ? 0.72 : 0.42) : 0.05;
+    const bounce = moving ? Math.abs(Math.sin(phase)) * (isRunning ? 6 : 2.5) : 0;
+    const lean = moving ? (isRunning ? 0.18 : 0.08) + (state.currentGrade * 0.015) : 0;
+
+    // Ombre au sol
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 16 - bounce * 0.4, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, -bounce);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const hipY = -26;
+    const shoulderX = Math.sin(lean) * 22;
+    const shoulderY = hipY - Math.cos(lean) * 22;
+
+    const legA = Math.sin(phase) * amp;
+    const legB = Math.sin(phase + Math.PI) * amp;
+
+    function drawLeg(angle, color) {
+      const thighLen = 14;
+      const shinLen = 14;
+      const kneeX = Math.sin(angle) * thighLen;
+      const kneeY = hipY + Math.cos(angle) * thighLen;
+      const bend = angle < 0 ? Math.abs(angle) * 1.05 : 0.22;
+      const footX = kneeX + Math.sin(angle - bend) * shinLen;
+      const footY = kneeY + Math.cos(angle - bend) * shinLen;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(0, hipY);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, footY);
+      ctx.stroke();
+
+      // Chaussure orange
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(footX, footY);
+      ctx.lineTo(footX + 5, footY);
+      ctx.stroke();
+    }
+
+    function drawArm(angle, color) {
+      const upper = 11;
+      const lower = 10;
+      const elbowX = shoulderX + Math.sin(angle) * upper;
+      const elbowY = shoulderY + Math.cos(angle) * upper;
+      const handX = elbowX + Math.sin(angle + 1.1) * lower;
+      const handY = elbowY + Math.cos(angle + 1.1) * lower;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.moveTo(shoulderX, shoulderY);
+      ctx.lineTo(elbowX, elbowY);
+      ctx.lineTo(handX, handY);
+      ctx.stroke();
+    }
+
+    // Jambe & bras arrière
+    drawLeg(legB, '#64748b');
+    drawArm(legA * 0.9, '#94a3b8');
+
+    // Torse (maillot orange Zwift)
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, hipY);
+    ctx.lineTo(shoulderX, shoulderY);
+    ctx.stroke();
+
+    // Tête
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(shoulderX + 2, shoulderY - 9, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bandeau sport
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(shoulderX - 4, shoulderY - 12);
+    ctx.lineTo(shoulderX + 8, shoulderY - 11);
+    ctx.stroke();
+
+    // Jambe & bras avant
+    drawLeg(legA, '#e2e8f0');
+    drawArm(legB * 0.9, '#f8fafc');
+
+    ctx.restore();
+  }
+
+  function drawWorld() {
+    const W = worldCanvas.getBoundingClientRect().width;
+    const H = worldCanvas.getBoundingClientRect().height;
+
+    // Ciel dégradé
+    const sky = wCtx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0f172a');
+    sky.addColorStop(0.55, '#1e3a5f');
+    sky.addColorStop(1, '#334155');
+    wCtx.fillStyle = sky;
+    wCtx.fillRect(0, 0, W, H);
+
+    // Soleil / lueur horizon
+    wCtx.fillStyle = 'rgba(249, 115, 22, 0.22)';
+    wCtx.beginPath();
+    wCtx.arc(W * 0.82, H * 0.26, 36, 0, Math.PI * 2);
+    wCtx.fill();
+    wCtx.fillStyle = '#fb923c';
+    wCtx.beginPath();
+    wCtx.arc(W * 0.82, H * 0.26, 17, 0, Math.PI * 2);
+    wCtx.fill();
+
+    // Nuages
+    wCtx.fillStyle = 'rgba(255,255,255,0.14)';
+    state.clouds.forEach(c => {
+      const cx = ((c.x - state.worldOffset * 0.06) % (W + 140) + (W + 140)) % (W + 140) - 70;
+      wCtx.beginPath();
+      wCtx.arc(cx, c.y, 14 * c.s, 0, Math.PI * 2);
+      wCtx.arc(cx + 15 * c.s, c.y - 4 * c.s, 17 * c.s, 0, Math.PI * 2);
+      wCtx.arc(cx + 32 * c.s, c.y, 13 * c.s, 0, Math.PI * 2);
+      wCtx.fill();
+    });
+
+    // Montagnes en parallaxe
+    wCtx.fillStyle = '#1e293b';
+    wCtx.beginPath();
+    wCtx.moveTo(0, H);
+    for (let x = 0; x <= W + 60; x += 60) {
+      const mOffset = (x + state.worldOffset * 0.14) * 0.008;
+      const y = H * 0.62 - Math.abs(Math.sin(mOffset)) * 55 - Math.cos(mOffset * 1.9) * 18;
+      wCtx.lineTo(x, y);
+    }
+    wCtx.lineTo(W, H);
+    wCtx.closePath();
+    wCtx.fill();
+
+    // Angle visuel de la route selon la pente
+    const gradeRad = Math.atan(state.currentGrade / 100) * 2.2;
+    const roadY = H * 0.78;
+    const runnerX = W * 0.28;
+
+    wCtx.save();
+    wCtx.translate(runnerX, roadY);
+    wCtx.rotate(-gradeRad);
+
+    // Herbe
+    wCtx.fillStyle = '#14532d';
+    wCtx.fillRect(-W, -16, W * 3, H);
+
+    // Arbres (sapins Vosges style)
+    state.trees.forEach(t => {
+      const span = 1600;
+      const tx = (((t.x - state.worldOffset * 0.85) % span) + span) % span - 350;
+      const s = t.scale;
+      wCtx.fillStyle = '#451a03';
+      wCtx.fillRect(tx - 2 * s, -22 * s, 4 * s, 12 * s);
+      wCtx.fillStyle = t.type === 0 ? '#166534' : (t.type === 1 ? '#15803d' : '#14532d');
+      wCtx.beginPath();
+      wCtx.moveTo(tx, -54 * s);
+      wCtx.lineTo(tx - 15 * s, -20 * s);
+      wCtx.lineTo(tx + 15 * s, -20 * s);
+      wCtx.closePath();
+      wCtx.fill();
+    });
+
+    // Route bitume
+    wCtx.fillStyle = '#334155';
+    wCtx.fillRect(-W, -6, W * 3, 38);
+    wCtx.fillStyle = '#475569';
+    wCtx.fillRect(-W, -6, W * 3, 3);
+
+    // Pointillés blancs
+    wCtx.fillStyle = 'rgba(248, 250, 252, 0.75)';
+    const dashStep = 55;
+    const dashShift = (state.worldOffset * 1.6) % dashStep;
+    for (let dx = -W; dx < W * 2; dx += dashStep) {
+      wCtx.fillRect(dx - dashShift, 11, 24, 3);
+    }
+
+    // Borne kilométrique tous les 1000m (visuel)
+    const nextKm = Math.floor(state.distanceM / 1000) + 1;
+    const distToNextKm = (nextKm * 1000) - state.distanceM;
+    if (distToNextKm < 120) {
+      const signX = distToNextKm * 4.5;
+      wCtx.fillStyle = '#e2e8f0';
+      wCtx.fillRect(signX - 16, -42, 32, 22);
+      wCtx.fillStyle = '#0f172a';
+      wCtx.font = 'bold 10px sans-serif';
+      wCtx.textAlign = 'center';
+      wCtx.fillText(`${nextKm}K`, signX, -27);
+      wCtx.fillStyle = '#94a3b8';
+      wCtx.fillRect(signX - 2, -20, 4, 14);
+    }
+
+    wCtx.restore();
+
+    // Petit bonhomme coureur
+    drawRunner(wCtx, runnerX, roadY + 6, state.runnerPhase, state.speedKmh, gradeRad);
+
+    // Badge pente en surimpression
+    wCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    wCtx.beginPath();
+    wCtx.roundRect(10, 10, 94, 28, 8);
+    wCtx.fill();
+    wCtx.fillStyle = state.currentGrade >= 4 ? '#f97316' : '#38bdf8';
+    wCtx.font = 'bold 13px sans-serif';
+    wCtx.fillText(`⛰ ${state.currentGrade.toFixed(1)} %`, 20, 29);
+  }
+
+  function drawProfile() {
+    const W = profileCanvas.getBoundingClientRect().width;
+    const H = profileCanvas.getBoundingClientRect().height;
+    pCtx.clearRect(0, 0, W, H);
+
+    if (!state.route || !state.route.segments.length) return;
+    const segs = state.route.segments;
+    const maxDist = state.route.totalM;
+    const minEle = Math.min(...segs.map(s => s.elev));
+    const maxEle = Math.max(...segs.map(s => s.elev), minEle + 15);
+
+    const padX = 10;
+    const padY = 10;
+    const plotW = W - padX * 2;
+    const plotH = H - padY * 2;
+
+    const toX = d => padX + Math.min(1, d / maxDist) * plotW;
+    const toY = e => H - padY - ((e - minEle) / (maxEle - minEle)) * plotH;
+
+    // Zone remplie sous la courbe
+    pCtx.beginPath();
+    pCtx.moveTo(toX(0), H - padY);
+    segs.forEach(s => pCtx.lineTo(toX(s.distM), toY(s.elev)));
+    pCtx.lineTo(toX(maxDist), H - padY);
+    pCtx.closePath();
+    const grad = pCtx.createLinearGradient(0, padY, 0, H);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0.4)');
+    grad.addColorStop(1, 'rgba(56, 189, 248, 0.03)');
+    pCtx.fillStyle = grad;
+    pCtx.fill();
+
+    // Ligne de relief
+    pCtx.strokeStyle = '#38bdf8';
+    pCtx.lineWidth = 2;
+    pCtx.beginPath();
+    segs.forEach((s, i) => {
+      if (i === 0) pCtx.moveTo(toX(s.distM), toY(s.elev));
+      else pCtx.lineTo(toX(s.distM), toY(s.elev));
+    });
+    pCtx.stroke();
+
+    // Position actuelle du coureur
+    const curX = toX(state.distanceM);
+    pCtx.strokeStyle = '#f97316';
+    pCtx.lineWidth = 2;
+    pCtx.beginPath();
+    pCtx.moveTo(curX, 4);
+    pCtx.lineTo(curX, H - 4);
+    pCtx.stroke();
+
+    pCtx.fillStyle = '#f97316';
+    pCtx.beginPath();
+    pCtx.arc(curX, H * 0.5, 4.5, 0, Math.PI * 2);
+    pCtx.fill();
+  }
+
+  /* =========================================================
+     8. BOUCLE PRINCIPALE (60 FPS)
+     ========================================================= */
+  let lastTs = performance.now();
+  let uiAccum = 0;
+
+  function tick(ts) {
+    const dt = Math.min((ts - lastTs) / 1000, 0.2);
+    lastTs = ts;
+
+    if (state.running && state.speedKmh > 0.1) {
+      const mps = state.speedKmh / 3.6;
+      const dDist = mps * dt;
+      state.distanceM += dDist;
+      state.elapsedSec += dt;
+
+      if (state.currentGrade > 0) {
+        state.elevGainM += dDist * (state.currentGrade / 100);
+      }
+
+      // Animation proportionnelle à la vitesse
+      state.worldOffset += mps * dt * 26;
+      state.runnerPhase += dt * (3.5 + state.speedKmh * 0.85);
+
+      // Pilotage auto inclinaison BLE
+      if (bleConnected && document.getElementById('autoInclineToggle').checked) {
+        sendDomyosIncline(state.currentGrade);
+      }
+
+      // Fin de parcours automatique
+      if (state.route && state.distanceM >= state.route.totalM) {
+        state.distanceM = state.route.totalM;
+        state.running = false;
+        if (!bleConnected) state.speedKmh = 0;
+        updateRunButton();
+        alert(`🎉 Bravo ! Parcours "${state.route.name}" terminé en ${formatTime(state.elapsedSec)} !`);
+      }
+    }
+
+    uiAccum += dt;
+    if (uiAccum >= 0.15) {
+      uiAccum = 0;
+      updateMetricsUI();
+    }
+
+    drawWorld();
+    drawProfile();
+    requestAnimationFrame(tick);
+  }
+
+  /* =========================================================
+     9. NAVIGATION & INIT
+     ========================================================= */
+  function switchTab(id, btnEl) {
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + id).classList.add('active');
+    if (btnEl) btnEl.classList.add('active');
+    if (id === 'run') setTimeout(resizeCanvases, 30);
+    if (id === 'history') renderHistory();
+  }
+
+  // Initialisation
+  resizeCanvases();
+  loadRoute(generateRoute(10, 'rolling'));
+  renderHistory();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>
