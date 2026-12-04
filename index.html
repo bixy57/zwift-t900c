@@ -541,7 +541,7 @@
         <li>Bluetooth <strong>et</strong> Localisation activés sur le téléphone, et Chrome autorisé à utiliser « Appareils à proximité ».</li>
         <li>Le tapis ne doit être connecté à aucune autre appli (Domyos / e-Connected, Kinomap, Zwift, nRF Connect…). Fermez-les, voire redémarrez le tapis.</li>
         <li>La console du tapis allumée, téléphone à moins de 2 m.</li>
-        <li>Si rien ne s'affiche, utilisez le bouton ci-dessous et choisissez l'appareil qui apparaît quand le tapis est allumé (nom en « Domyos-TC-… » en général).</li>
+        <li>Si rien ne s'affiche, utilisez le bouton ci-dessous et choisissez l'appareil qui apparaît quand le tapis est allumé (votre tapis s'annonce « DOMYOS-T900C-0523 »).</li>
       </ul>
       <div class="btn-row">
         <button class="btn btn-sm" onclick="toggleBLE(true)">🔍 Afficher tous les appareils Bluetooth</button>
@@ -569,7 +569,8 @@
   const FTMS_SERVICE_UUID = 0x1826;
   const FTMS_TREADMILL_DATA_UUID = 0x2ACD;
   const FTMS_CONTROL_POINT_UUID = 0x2AD9;
-  const BLE_OPTIONAL_SERVICES = [BLE_SERVICE_UUID, FTMS_SERVICE_UUID, 0x180A, 0x180D];
+  const BLE_OTA_SERVICE_UUID = '00010203-0405-0607-0809-0a0b0c0d1912'; // service OTA propriétaire (non utilisé)
+  const BLE_OPTIONAL_SERVICES = [BLE_SERVICE_UUID, FTMS_SERVICE_UUID, BLE_OTA_SERVICE_UUID, 0x180A, 0x180D];
   let bleProtocol = null; // 'domyos' (UART) ou 'ftms'
   let ftmsControlChar = null;
 
