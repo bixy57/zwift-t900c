@@ -927,14 +927,52 @@
   // Dernière consigne envoyée (la télémétrie met un peu de temps à suivre)
   const domyosTarget = { speed: null, incline: null, at: 0 };
   function currentTargetSpeed() {
+    if (speedRamp.timer) return speedRamp.target;
     return (domyosTarget.speed !== null && Date.now() - domyosTarget.at < 3000) ? domyosTarget.speed : (state.speedKmh || 0);
   }
   function currentTargetIncline() {
     return (domyosTarget.incline !== null && Date.now() - domyosTarget.at < 3000) ? domyosTarget.incline : (state.treadmillIncline || 0);
   }
 
+  // Accélération / décélération progressive : on avance vers la cible
+  // par paliers de RAMP_STEP km/h toutes les RAMP_INTERVAL ms (~0,5 km/h par seconde).
+  const RAMP_STEP = 0.5;
+  const RAMP_INTERVAL = 1000;
+  const speedRamp = { target: null, current: null, timer: null };
+
   function setTreadmillSpeed(kmh) {
-    const sp = Math.round(Math.max(1, Math.min(22, kmh)) * 10) / 10;
+    const target = Math.round(Math.max(1, Math.min(22, kmh)) * 10) / 10;
+    if (speedRamp.current === null || !speedRamp.timer) {
+      speedRamp.current = (domyosTarget.speed !== null && Date.now() - domyosTarget.at < 3000) ? domyosTarget.speed : (state.speedKmh || target);
+    }
+    speedRamp.target = target;
+    if (Math.abs(target - speedRamp.current) <= RAMP_STEP) {
+      stopSpeedRamp();
+      speedRamp.current = target;
+      return sendSpeedCommand(target);
+    }
+    logBLE(`Rampe vitesse : ${speedRamp.current.toFixed(1)} → ${target.toFixed(1)} km/h`);
+    if (!speedRamp.timer) {
+      rampStep();
+      speedRamp.timer = setInterval(rampStep, RAMP_INTERVAL);
+    }
+  }
+
+  function rampStep() {
+    if (!bleConnected) { stopSpeedRamp(); return; }
+    const diff = speedRamp.target - speedRamp.current;
+    const step = Math.sign(diff) * Math.min(RAMP_STEP, Math.abs(diff));
+    speedRamp.current = Math.round((speedRamp.current + step) * 10) / 10;
+    sendSpeedCommand(speedRamp.current);
+    if (Math.abs(speedRamp.target - speedRamp.current) < 0.05) stopSpeedRamp();
+  }
+
+  function stopSpeedRamp() {
+    if (speedRamp.timer) clearInterval(speedRamp.timer);
+    speedRamp.timer = null;
+  }
+
+  function sendSpeedCommand(sp) {
     const inc = currentTargetIncline();
     domyosTarget.speed = sp; domyosTarget.incline = inc; domyosTarget.at = Date.now();
     if (bleProtocol === 'ftms') return writeFTMS([0x02, Math.round(sp * 100) & 0xFF, (Math.round(sp * 100) >> 8) & 0xFF]);
@@ -1287,7 +1325,7 @@
   function setSimSpeed(kmh) {
     if (bleConnected) {
       // Tapis connecté : les boutons de vitesse pilotent le vrai tapis
-      if (kmh <= 0) { stopDomyosTape(); state.running = false; updateRunButton(); return; }
+      if (kmh <= 0) { stopSpeedRamp(); stopDomyosTape(); state.running = false; updateRunButton(); return; }
       setTreadmillSpeed(kmh);
       document.getElementById('simSpeedLabel').textContent = `${Math.min(22, kmh).toFixed(1)} km/h`;
       return;
