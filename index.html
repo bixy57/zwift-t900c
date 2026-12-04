@@ -404,6 +404,21 @@
     .hr-btn { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; border-radius: 999px; padding: 8px 11px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
     .hr-btn.connected { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
 
+    /* Vue extérieure : photos réelles du parcours / vidéo */
+    .outdoor-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; background: #000; overflow: hidden; }
+    .outdoor-wrap:fullscreen { aspect-ratio: auto; max-height: none; width: 100vw; height: 100vh; }
+    .outdoor-wrap canvas, .outdoor-wrap .ov-layer, .outdoor-wrap .ov-layer iframe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
+    .outdoor-wrap video.ov-layer { object-fit: cover; background: #000; }
+    .ov-hud { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 3; }
+    .ov-hud span { background: rgba(2, 6, 23, 0.62); color: #fff; border-radius: 8px; padding: 4px 8px; font-weight: 800; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+    .outdoor-wrap:fullscreen .ov-hud span { font-size: 1.25rem; padding: 6px 12px; }
+    .ov-note { position: absolute; left: 8px; right: 52px; bottom: 8px; font-size: 0.66rem; color: #e2e8f0; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 3; }
+    .ov-fs { position: absolute; right: 8px; bottom: 8px; z-index: 4; background: rgba(2, 6, 23, 0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; width: 38px; height: 34px; font-size: 1.05rem; cursor: pointer; }
+    .ov-modes .btn.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; color: var(--accent); }
+    .ov-panel { margin-top: 10px; font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
+    .ov-panel input[type="text"] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; font-size: 0.85rem; width: 100%; }
+    .ov-status { margin-top: 8px; font-size: 0.78rem; color: var(--cyan); min-height: 1em; }
+
     /* Liste de parcours */
     .route-list { display: flex; flex-direction: column; gap: 8px; }
     .route-item { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
@@ -526,6 +541,14 @@
         <div id="routeTitle" style="font-weight:700;">10 km — Parcours Vallonné</div>
         <span id="modeBadge" class="badge sim">MODE SIMULATION</span>
       </div>
+      <div id="outdoorWrap" class="outdoor-wrap" style="display:none;">
+        <canvas id="realCanvas"></canvas>
+        <div id="ytBox" class="ov-layer" style="display:none;"><div id="ytHolder"></div></div>
+        <video id="localVideo" class="ov-layer" playsinline loop muted style="display:none;"></video>
+        <div class="ov-hud" id="ovHud"></div>
+        <div class="ov-note" id="ovNote"></div>
+        <button class="ov-fs" onclick="outdoorFullscreen()" title="Plein écran">⛶</button>
+      </div>
       <canvas id="worldCanvas"></canvas>
       <canvas id="profileCanvas"></canvas>
       <div id="ghostBar" class="ghost-bar"></div>
@@ -620,6 +643,63 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div class="card" id="outdoorCard">
+      <h3>🌳 Vue extérieure</h3>
+      <div class="btn-row ov-modes">
+        <button class="btn btn-sm" data-ov="off" onclick="setOutdoorMode('off')">🎮 Animation</button>
+        <button class="btn btn-sm" data-ov="photos" onclick="setOutdoorMode('photos')">📷 Photos réelles</button>
+        <button class="btn btn-sm" data-ov="yt" onclick="setOutdoorMode('yt')">▶️ YouTube</button>
+        <button class="btn btn-sm" data-ov="local" onclick="setOutdoorMode('local')">📁 Ma vidéo</button>
+      </div>
+
+      <div class="ov-panel" id="ovPanel-photos" style="display:none;">
+        Les vraies photos de rue du parcours (Panoramax : photos 360° de l'IGN et des contributeurs, gratuites) défilent au rythme de vos foulées, orientées dans le sens de la course.
+        Marche avec les parcours Cuvry / Moselle et les GPX importés. Là où personne n'a photographié la rue, la dernière photo reste affichée.
+        <div class="toggle-row" style="margin-top:6px;">
+          <span>Une photo tous les</span>
+          <select id="ovSpacing" style="width:120px;" onchange="saveOutdoorSetting('spacing', +this.value)">
+            <option value="15">15 m (fluide)</option>
+            <option value="25">25 m</option>
+            <option value="40">40 m</option>
+            <option value="70">70 m (économe)</option>
+          </select>
+        </div>
+        <small>≈ 150 Ko par photo : en Wi-Fi c'est idéal, en 4G comptez ~5 à 10 Mo par km.</small>
+      </div>
+
+      <div class="ov-panel" id="ovPanel-yt" style="display:none;">
+        Collez le lien d'une vidéo YouTube de course filmée à la première personne. Elle avance quand le tapis tourne, s'arrête quand il s'arrête, et accélère avec vous.
+        <div class="pace-input" style="margin-top:6px;">
+          <input type="text" id="ovYtUrl" placeholder="https://youtu.be/…" />
+          <button class="btn btn-sm" onclick="pasteYouTube()">📋</button>
+          <button class="btn btn-sm btn-primary" onclick="loadYouTubeFromInput()">OK</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px;">
+          <a class="btn btn-sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=virtual+run+4K+treadmill">🔎 Courses virtuelles 4K</a>
+          <a class="btn btn-sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=Metz+running+tour+4K">🔎 Metz</a>
+          <a class="btn btn-sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=trail+Vosges+POV+running">🔎 Trail Vosges</a>
+        </div>
+      </div>
+
+      <div class="ov-panel" id="ovPanel-local" style="display:none;">
+        Choisissez une vidéo enregistrée sur le téléphone (par ex. filmée pendant une vraie sortie). Sa vitesse suit le tapis très finement.
+        <input type="file" id="ovFile" accept="video/*" style="margin-top:6px;" onchange="loadLocalVideo(event)" />
+        <small>À rechoisir à chaque ouverture de l'appli (le navigateur ne garde pas le fichier).</small>
+      </div>
+
+      <div id="ovVideoOpts" style="display:none;">
+        <div class="toggle-row">
+          <span>Vitesse du vidéaste (km/h)</span>
+          <input type="number" id="ovFilmed" min="3" max="25" step="0.5" style="width:90px;" onchange="saveOutdoorSetting('filmedKmh', Math.max(3, Math.min(25, +this.value || 10)))" />
+        </div>
+        <div class="toggle-row">
+          <span>Son de la vidéo</span>
+          <input type="checkbox" id="ovSound" style="width:20px;height:20px;accent-color:var(--accent);" onchange="saveOutdoorSetting('sound', this.checked); applyVideoSound()" />
+        </div>
+      </div>
+      <div class="ov-status" id="ovStatus"></div>
     </div>
   </section>
 
@@ -948,6 +1028,7 @@
       (route.info ? `<br>${route.info}` : '');
     resetSession();
     if (typeof renderRouteLists === 'function') renderRouteLists();
+    if (typeof onOutdoorRouteChange === 'function') onOutdoorRouteChange();
   }
 
   function generateAndLoadRoute() {
@@ -1007,8 +1088,12 @@
         }
 
         const routeName = file.name.replace(/\.gpx$/i, '');
+        // Tracé GPS réel (un point tous les ~8 m) pour la vue « Photos réelles »
+        const path = [];
+        raw.forEach(p => { const l = path[path.length - 1]; if (!l || haversineM(l[0], l[1], p.lat, p.lon) >= 8) path.push([p.lat, p.lon]); });
         loadRoute({
           name: `${routeName} (GPX)`,
+          path,
           totalM: Math.max(cumDist, 500),
           totalGainM: Math.round(totalGain),
           segments
@@ -3323,6 +3408,448 @@ ${pts}
   }
 
   /* =========================================================
+     7z. VUE EXTÉRIEURE : PHOTOS RÉELLES DU PARCOURS (PANORAMAX) & VIDÉOS
+     - Photos : tracé du parcours calé sur les rues (OSM, piéton), puis photos de rue
+       Panoramax (API ouverte, sans clé) le long du tracé, recadrées dans le sens de la course.
+     - Vidéos : YouTube (vitesses discrètes 0,25 à 2) ou fichier local (vitesse continue),
+       lecture/pause et vitesse synchronisées sur le tapis.
+     ========================================================= */
+  const OUTDOOR_KEY = 'zwift_t900c_outdoor_v1';
+  const PATHS_KEY = 'zwift_t900c_paths_v1';
+  const PHOTO_CHUNK_M = 400;
+  function getOutdoorCfg() {
+    let c = {};
+    try { c = JSON.parse(localStorage.getItem(OUTDOOR_KEY) || '{}'); } catch (e) {}
+    return Object.assign({ mode: 'off', spacing: 25, filmedKmh: 10, sound: false, lastYt: null, byRoute: {} }, c);
+  }
+  const outdoorCfg = getOutdoorCfg();
+  function saveOutdoorCfg() { try { localStorage.setItem(OUTDOOR_KEY, JSON.stringify(outdoorCfg)); } catch (e) {} }
+  function saveOutdoorSetting(k, v) {
+    outdoorCfg[k] = v;
+    saveOutdoorCfg();
+    if (k === 'spacing') resetPhotoFrames();
+  }
+
+  const outdoor = {
+    mode: 'off', path: null, pathKey: null, chunks: {}, imgs: new Map(),
+    shown: null, prev: null, fadeAt: 0,
+    yt: null, ytReady: false, ytId: null, localUrl: null, rate: 1
+  };
+  const realCanvas = document.getElementById('realCanvas');
+  const rCtx = realCanvas.getContext('2d');
+  const localVideo = document.getElementById('localVideo');
+
+  function routeKey() { return state.route ? (state.route.id || state.route.name) : ''; }
+  function routeHasGeo() { return !!(state.route && (state.route.path || (state.route.id && REAL_ROUTES.some(r => r.id === state.route.id)))); }
+  function setOutdoorStatus(t) { document.getElementById('ovStatus').textContent = t || ''; }
+
+  function fetchTimeout(url, ms) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t));
+  }
+
+  /* ---------- Géométrie du tracé ---------- */
+  function makePath(latlon) {
+    const pts = [];
+    let d = 0;
+    latlon.forEach((p, i) => {
+      if (i) d += haversineM(latlon[i - 1][0], latlon[i - 1][1], p[0], p[1]);
+      pts.push({ lat: p[0], lon: p[1], d });
+    });
+    return { pts, total: d || 1, snapped: false };
+  }
+  function pathPointAt(path, d) {
+    d = Math.max(0, Math.min(path.total, d));
+    const pts = path.pts;
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].d <= d) lo = m; else hi = m; }
+    const a = pts[lo], b = pts[hi];
+    const f = b.d > a.d ? (d - a.d) / (b.d - a.d) : 0;
+    return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f };
+  }
+  function bearingDeg(a, b) {
+    const r = Math.PI / 180;
+    const y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
+    const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
+  function pathBearingAt(path, d) {
+    const d1 = Math.min(d + 25, path.total), d0 = Math.max(0, Math.min(d - 10, d1 - 35));
+    return bearingDeg(pathPointAt(path, d0), pathPointAt(path, d1));
+  }
+  function approxDistM(a, b) {
+    const dx = (b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180) * 111320;
+    const dy = (b.lat - a.lat) * 110540;
+    return Math.hypot(dx, dy);
+  }
+  function angleDiff(a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); }
+
+  // Tracé du parcours actif : GPX = points réels ; parcours Cuvry/Moselle = points de passage calés sur les rues (OSM, piéton).
+  async function ensureRoutePath() {
+    const r = state.route, key = routeKey();
+    if (outdoor.path && outdoor.pathKey === key) return outdoor.path;
+    outdoor.pathKey = key; outdoor.path = null; resetPhotoFrames();
+    if (!r) return null;
+    if (r.path && r.path.length > 1) { outdoor.path = makePath(r.path); outdoor.path.snapped = true; return outdoor.path; }
+    const def = r.id && REAL_ROUTES.find(x => x.id === r.id);
+    if (!def) return null;
+    let cache = {};
+    try { cache = JSON.parse(localStorage.getItem(PATHS_KEY) || '{}'); } catch (e) {}
+    if (cache[def.id]) { outdoor.path = makePath(cache[def.id]); outdoor.path.snapped = true; return outdoor.path; }
+    outdoor.path = makePath(def.wp.map(p => [p[0], p[1]]));
+    setOutdoorStatus('Calage du tracé sur les vraies rues…');
+    try {
+      const coords = def.wp.map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(';');
+      const res = await fetchTimeout('https://routing.openstreetmap.de/routed-foot/route/v1/driving/' + coords + '?overview=full&geometries=geojson', 15000);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const js = await res.json();
+      const g = js.routes && js.routes[0] && js.routes[0].geometry && js.routes[0].geometry.coordinates;
+      if (!g || g.length < 2) throw new Error('pas d’itinéraire');
+      const ll = g.map(c => [Math.round(c[1] * 1e5) / 1e5, Math.round(c[0] * 1e5) / 1e5]);
+      cache[def.id] = ll;
+      try { localStorage.setItem(PATHS_KEY, JSON.stringify(cache)); } catch (e) {}
+      if (outdoor.pathKey === key) { outdoor.path = makePath(ll); outdoor.path.snapped = true; resetPhotoFrames(); }
+      setOutdoorStatus('');
+    } catch (e) {
+      setOutdoorStatus('Tracé approximatif (calage sur les rues indisponible : ' + e.message + ').');
+    }
+    return outdoor.path;
+  }
+
+  /* ---------- Photos Panoramax le long du tracé ---------- */
+  function resetPhotoFrames() { outdoor.chunks = {}; }
+
+  async function loadPhotoChunk(k) {
+    const path = outdoor.path;
+    if (!path) return;
+    const d0 = k * PHOTO_CHUNK_M;
+    if (d0 > path.total) { outdoor.chunks[k] = []; return; }
+    outdoor.chunks[k] = { loading: true };
+    const d1 = Math.min(path.total, d0 + PHOTO_CHUNK_M);
+    const sp = outdoorCfg.spacing || 25;
+    const samples = [];
+    for (let d = d0; d < d1; d += sp) samples.push(Object.assign({ d }, pathPointAt(path, d)));
+    const m = 0.0004;
+    const lats = samples.map(s => s.lat), lons = samples.map(s => s.lon);
+    const bbox = [Math.min(...lons) - m, Math.min(...lats) - m, Math.max(...lons) + m, Math.max(...lats) + m].map(v => v.toFixed(5)).join(',');
+    try {
+      const res = await fetchTimeout('https://api.panoramax.xyz/api/search?limit=500&bbox=' + bbox, 20000);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const js = await res.json();
+      const feats = (js.features || []).map(f => {
+        const p = f.properties || {}, a = f.assets || {};
+        const io = p['pers:interior_orientation'] || {};
+        const prod = p['geovisio:producer'];
+        return {
+          id: f.id, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1],
+          az: +(p['view:azimuth'] || 0), fov: +(io.field_of_view || 0),
+          url: (a.sd || a.hd || a.thumb || {}).href, date: p.datetime,
+          who: Array.isArray(prod) ? prod.join(', ') : (prod || '')
+        };
+      }).filter(f => f.url && f.lat && f.lon);
+      const frames = [];
+      for (const s of samples) {
+        const brg = pathBearingAt(path, s.d);
+        let best = null, bestScore = 1e9;
+        for (const f of feats) {
+          const dist = approxDistM(s, f);
+          if (dist > 35) continue;
+          const pano = f.fov >= 359;
+          if (!pano && angleDiff(f.az, brg) > 60) continue;
+          const score = dist + (pano ? 0 : 6);
+          if (score < bestScore) { bestScore = score; best = f; }
+        }
+        const last = frames[frames.length - 1];
+        if (last && last.f && best && last.f.id === best.id) continue;
+        if (last && !last.f && !best) continue;
+        frames.push({ d: s.d, f: best });
+      }
+      if (outdoor.path === path) outdoor.chunks[k] = frames;
+    } catch (e) {
+      if (outdoor.path === path) outdoor.chunks[k] = { err: e.name === 'AbortError' ? 'délai dépassé' : e.message, at: Date.now() };
+    }
+  }
+
+  function getPhoto(f) {
+    let img = outdoor.imgs.get(f.id);
+    if (!img) {
+      img = new Image();
+      img.decoding = 'async';
+      img.src = f.url;
+      outdoor.imgs.set(f.id, img);
+      if (outdoor.imgs.size > 40) outdoor.imgs.delete(outdoor.imgs.keys().next().value);
+    }
+    return img;
+  }
+  function photoReady(img) { return img && img.complete && img.naturalWidth > 0; }
+
+  // Dessine la photo : une photo 360° est recadrée (~95°) dans la direction de la course ; « zoom » = impression d'avancer.
+  function drawPhoto(ctx, img, f, brg, W, H, zoom, alpha) {
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    ctx.globalAlpha = alpha;
+    if (f.fov >= 359 && iw >= ih * 1.8) {
+      const sw = iw * (95 / zoom) / 360;
+      const sh = Math.min(ih, sw * H / W);
+      const rel = ((brg - f.az) % 360 + 540) % 360 - 180;
+      let sx = iw / 2 + rel / 360 * iw - sw / 2;
+      sx = ((sx % iw) + iw) % iw;
+      const sy = Math.max(0, Math.min(ih - sh, ih / 2 - sh / 2));
+      if (sx + sw <= iw) ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+      else {
+        const w1 = iw - sx, x1 = W * w1 / sw;
+        ctx.drawImage(img, sx, sy, w1, sh, 0, 0, x1 + 0.5, H);
+        ctx.drawImage(img, 0, sy, sw - w1, sh, x1, 0, W - x1, H);
+      }
+    } else {
+      const s = Math.max(W / iw, H / ih) * zoom;
+      ctx.drawImage(img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawOutdoorPhotos() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.max(1, Math.floor(realCanvas.clientWidth * dpr)), H = Math.max(1, Math.floor(realCanvas.clientHeight * dpr));
+    if (realCanvas.width !== W || realCanvas.height !== H) { realCanvas.width = W; realCanvas.height = H; }
+    const ctx = rCtx;
+    ctx.fillStyle = '#0b1120';
+    ctx.fillRect(0, 0, W, H);
+    const note = document.getElementById('ovNote');
+    const msg = t => {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = `${Math.round(14 * dpr)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      t.split('\n').forEach((l, i) => ctx.fillText(l, W / 2, H / 2 + (i - 0.5) * 20 * dpr));
+    };
+    const path = outdoor.path;
+    if (!path) {
+      note.textContent = '';
+      msg(routeHasGeo() ? 'Chargement du tracé…' : 'Choisissez un parcours Cuvry / Moselle\nou importez un GPX pour voir les vraies rues.');
+      return;
+    }
+    const total = (state.route && state.route.totalM) || path.total;
+    const dNat = Math.min(path.total, state.distanceM * path.total / total);
+    const k = Math.floor(dNat / PHOTO_CHUNK_M);
+    for (const i of [k, k + 1]) {
+      const c = outdoor.chunks[i];
+      if (!c || (c.err && Date.now() - c.at > 20000)) loadPhotoChunk(i);
+    }
+    const cur = outdoor.chunks[k];
+    let fr = null, next = null;
+    if (Array.isArray(cur)) {
+      for (const f of cur) { if (f.d <= dNat) fr = f; else { next = f; break; } }
+      if (!next && Array.isArray(outdoor.chunks[k + 1])) next = outdoor.chunks[k + 1][0] || null;
+      // Préchargement des prochaines photos
+      const upcoming = cur.concat(Array.isArray(outdoor.chunks[k + 1]) ? outdoor.chunks[k + 1] : []).filter(f => f.d > dNat && f.f).slice(0, 3);
+      upcoming.forEach(f => getPhoto(f.f));
+    }
+    if (fr && fr.f && (!outdoor.shown || outdoor.shown.f.id !== fr.f.id)) {
+      const img = getPhoto(fr.f);
+      if (photoReady(img)) { outdoor.prev = outdoor.shown; outdoor.shown = fr; outdoor.fadeAt = performance.now(); }
+    }
+    const brg = pathBearingAt(path, dNat);
+    const sh = outdoor.shown;
+    if (sh) {
+      const p = next && next.d > sh.d ? Math.max(0, Math.min(1, (dNat - sh.d) / (next.d - sh.d))) : 0;
+      const zoom = sh === fr ? 1 + 0.16 * p : 1.16;
+      const fade = Math.min(1, (performance.now() - outdoor.fadeAt) / 450);
+      const pv = outdoor.prev;
+      if (pv && fade < 1 && photoReady(getPhoto(pv.f))) drawPhoto(ctx, getPhoto(pv.f), pv.f, brg, W, H, 1.16, 1);
+      drawPhoto(ctx, getPhoto(sh.f), sh.f, brg, W, H, zoom, pv ? fade : 1);
+      const dt = sh.f.date ? new Date(sh.f.date) : null;
+      let t = '📷 ' + (sh.f.who ? sh.f.who + ' · ' : '') + (dt && !isNaN(dt) ? dt.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' }) + ' · ' : '') + 'Panoramax';
+      if (fr && !fr.f) t += ' — pas de photo sur ce tronçon';
+      if (!path.snapped) t += ' — tracé approximatif';
+      note.textContent = t;
+    } else {
+      note.textContent = 'Photos : Panoramax';
+      if (cur && cur.err) msg('Photos indisponibles (' + cur.err + ')\nNouvel essai dans quelques secondes…');
+      else if (Array.isArray(cur) && !cur.some(f => f.f)) msg('Pas encore de photo de rue sur ce tronçon.\nElles apparaîtront plus loin si la rue a été photographiée.');
+      else msg('Chargement des photos de la rue…');
+    }
+  }
+
+  /* ---------- Vidéos ---------- */
+  function parseYouTube(s) {
+    s = (s || '').trim();
+    if (/^[\w-]{11}$/.test(s)) return { id: s, start: 0 };
+    try {
+      const u = new URL(s);
+      let id = null;
+      if (/youtu\.be$/.test(u.hostname)) id = u.pathname.slice(1, 12);
+      else if (u.searchParams.get('v')) id = u.searchParams.get('v');
+      else { const m = u.pathname.match(/\/(embed|shorts|live|v)\/([\w-]{11})/); if (m) id = m[2]; }
+      if (!id || !/^[\w-]{11}$/.test(id)) return null;
+      const t = u.searchParams.get('t') || u.searchParams.get('start') || '0';
+      const mm = String(t).match(/^(?:(\d+)h)?(?:(\d+)m)?(\d+)?s?$/);
+      const start = mm ? (+(mm[1] || 0)) * 3600 + (+(mm[2] || 0)) * 60 + (+(mm[3] || 0)) : 0;
+      return { id, start };
+    } catch (e) { return null; }
+  }
+  let ytApiPromise = null;
+  function loadYTApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    if (ytApiPromise) return ytApiPromise;
+    ytApiPromise = new Promise((resolve, reject) => {
+      window.onYouTubeIframeAPIReady = () => resolve();
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.onerror = () => { ytApiPromise = null; reject(new Error('YouTube injoignable')); };
+      document.head.appendChild(s);
+    });
+    return ytApiPromise;
+  }
+  function ytErrorText(code) {
+    if (code === 101 || code === 150 || code === 153) return '❌ Le propriétaire de cette vidéo interdit sa lecture en dehors de YouTube : choisissez-en une autre.';
+    if (code === 100) return '❌ Vidéo introuvable ou privée.';
+    if (code === 2) return '❌ Lien YouTube invalide.';
+    return '❌ Lecture YouTube impossible (erreur ' + code + ').';
+  }
+  async function loadYouTube(id, start) {
+    outdoor.ytId = id;
+    outdoorCfg.lastYt = id;
+    rememberRouteOutdoor();
+    document.getElementById('ovYtUrl').value = 'https://youtu.be/' + id;
+    setOutdoorStatus('Chargement de la vidéo…');
+    try { await loadYTApi(); } catch (e) { setOutdoorStatus('❌ YouTube injoignable (hors ligne ?).'); return; }
+    if (outdoor.yt) {
+      outdoor.yt.cueVideoById({ videoId: id, startSeconds: start || 0 });
+      applyVideoSound();
+      setOutdoorStatus('Vidéo prête : elle démarre quand vous courez.');
+      return;
+    }
+    outdoor.yt = new YT.Player('ytHolder', {
+      width: '100%', height: '100%', videoId: id,
+      playerVars: { playsinline: 1, rel: 0, start: start || 0 },
+      events: {
+        onReady: () => { outdoor.ytReady = true; applyVideoSound(); setOutdoorStatus('Vidéo prête : elle démarre quand vous courez.'); },
+        onError: e => setOutdoorStatus(ytErrorText(e.data))
+      }
+    });
+  }
+  function loadYouTubeFromInput() {
+    const v = parseYouTube(document.getElementById('ovYtUrl').value);
+    if (!v) { setOutdoorStatus('❌ Lien YouTube non reconnu (ex. https://youtu.be/xxxxxxxxxxx).'); return; }
+    loadYouTube(v.id, v.start);
+  }
+  function pasteYouTube() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { setOutdoorStatus('Collez le lien dans la case puis OK.'); return; }
+    navigator.clipboard.readText().then(t => { document.getElementById('ovYtUrl').value = t; loadYouTubeFromInput(); })
+      .catch(() => setOutdoorStatus('Collez le lien dans la case puis OK.'));
+  }
+  function loadLocalVideo(ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    if (outdoor.localUrl) URL.revokeObjectURL(outdoor.localUrl);
+    outdoor.localUrl = URL.createObjectURL(file);
+    localVideo.src = outdoor.localUrl;
+    applyVideoSound();
+    setOutdoorStatus('🎬 ' + file.name + ' : elle démarre quand vous courez.');
+  }
+  function applyVideoSound() {
+    const on = !!outdoorCfg.sound;
+    localVideo.muted = !on;
+    if (outdoor.yt && outdoor.ytReady) { if (on) outdoor.yt.unMute(); else outdoor.yt.mute(); }
+  }
+
+  // Lecture / pause et vitesse de la vidéo calées sur le tapis
+  function syncOutdoorVideo() {
+    const moving = state.running && state.speedKmh > 0.3;
+    const filmed = outdoorCfg.filmedKmh || 10;
+    const ratio = state.speedKmh / filmed;
+    const note = document.getElementById('ovNote');
+    if (outdoor.mode === 'local' && outdoor.localUrl) {
+      const r = Math.max(0.25, Math.min(4, ratio || 1));
+      if (moving) {
+        if (Math.abs(localVideo.playbackRate - r) > 0.02) localVideo.playbackRate = r;
+        if (localVideo.paused) localVideo.play().catch(() => {});
+      } else if (!localVideo.paused) localVideo.pause();
+      note.textContent = moving ? `Vidéo ×${r.toFixed(2)} (vous ${state.speedKmh.toFixed(1)} / vidéaste ${filmed} km/h)` : 'En pause : la vidéo repart avec le tapis';
+    } else if (outdoor.mode === 'yt' && outdoor.ytReady && outdoor.yt.getPlayerState) {
+      const p = outdoor.yt, st = p.getPlayerState();
+      let r = p.getPlaybackRate ? p.getPlaybackRate() : 1;
+      if (moving) {
+        const rates = (p.getAvailablePlaybackRates && p.getAvailablePlaybackRates()) || [1];
+        const want = rates.reduce((a, b) => Math.abs(b - ratio) < Math.abs(a - ratio) ? b : a, 1);
+        if (Math.abs(r - want) > 0.01) { p.setPlaybackRate(want); r = want; }
+        if (st !== 1 && st !== 3) p.playVideo();
+      } else if (st === 1) p.pauseVideo();
+      note.textContent = moving ? `Vidéo ×${r} (vous ${state.speedKmh.toFixed(1)} / vidéaste ${filmed} km/h)${ratio > 2.05 ? ' — YouTube plafonne à ×2' : ''}` : 'En pause : la vidéo repart avec le tapis';
+    }
+  }
+
+  function updateOutdoorHud() {
+    if (outdoor.mode === 'off') return;
+    syncOutdoorVideo();
+    const g = bleConnected ? state.treadmillIncline : state.currentGrade;
+    document.getElementById('ovHud').innerHTML =
+      `<span>${state.speedKmh.toFixed(1)} km/h</span><span>${formatPace(state.speedKmh)} /km</span>` +
+      `<span>${(state.distanceM / 1000).toFixed(2)} km</span><span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
+  }
+
+  /* ---------- Choix du mode ---------- */
+  function rememberRouteOutdoor() {
+    if (state.route && (state.route.id || state.route.path)) {
+      outdoorCfg.byRoute[routeKey()] = { mode: outdoor.mode, yt: outdoor.mode === 'yt' ? outdoor.ytId : null };
+    }
+    saveOutdoorCfg();
+  }
+  function setOutdoorMode(m) {
+    outdoor.mode = m;
+    outdoorCfg.mode = m;
+    rememberRouteOutdoor();
+    document.querySelectorAll('.ov-modes .btn').forEach(b => b.classList.toggle('on', b.dataset.ov === m));
+    ['photos', 'yt', 'local'].forEach(x => { document.getElementById('ovPanel-' + x).style.display = x === m ? '' : 'none'; });
+    document.getElementById('ovVideoOpts').style.display = (m === 'yt' || m === 'local') ? '' : 'none';
+    document.getElementById('outdoorWrap').style.display = m === 'off' ? 'none' : '';
+    worldCanvas.style.display = m === 'off' ? '' : 'none';
+    realCanvas.style.display = m === 'photos' ? '' : 'none';
+    document.getElementById('ytBox').style.display = m === 'yt' ? '' : 'none';
+    localVideo.style.display = m === 'local' ? '' : 'none';
+    document.getElementById('ovNote').textContent = '';
+    if (m !== 'yt' && outdoor.yt && outdoor.ytReady) outdoor.yt.pauseVideo();
+    if (m !== 'local') localVideo.pause();
+    setOutdoorStatus('');
+    if (m === 'photos') ensureRoutePath();
+    if (m === 'yt') {
+      const saved = outdoorCfg.byRoute[routeKey()];
+      const id = (saved && saved.yt) || outdoor.ytId || outdoorCfg.lastYt;
+      if (id && id !== outdoor.ytId) loadYouTube(id, 0);
+      else if (!id) setOutdoorStatus('Collez un lien YouTube puis OK.');
+    }
+    if (m === 'local' && !outdoor.localUrl) setOutdoorStatus('Choisissez une vidéo du téléphone.');
+    if (m === 'off') setTimeout(resizeCanvases, 30);
+    updateOutdoorHud();
+  }
+  // Appelé à chaque chargement de parcours : on reprend le mode mémorisé pour ce parcours
+  function onOutdoorRouteChange() {
+    const key = routeKey();
+    if (key === outdoor.pathKey) return;
+    outdoor.path = null; outdoor.pathKey = null; outdoor.shown = null; outdoor.prev = null;
+    resetPhotoFrames();
+    const saved = outdoorCfg.byRoute[key];
+    if (saved && saved.mode && saved.mode !== outdoor.mode) setOutdoorMode(saved.mode);
+    else if (saved && saved.mode === 'yt' && saved.yt && saved.yt !== outdoor.ytId) loadYouTube(saved.yt, 0);
+    else if (outdoor.mode === 'photos') ensureRoutePath();
+  }
+  function outdoorFullscreen() {
+    const el = document.getElementById('outdoorWrap');
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (!el.requestFullscreen) return;
+    el.requestFullscreen().then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }).catch(() => {});
+  }
+  function initOutdoor() {
+    document.getElementById('ovSpacing').value = String(outdoorCfg.spacing);
+    document.getElementById('ovFilmed').value = outdoorCfg.filmedKmh;
+    document.getElementById('ovSound').checked = !!outdoorCfg.sound;
+    if (outdoorCfg.lastYt) document.getElementById('ovYtUrl').value = 'https://youtu.be/' + outdoorCfg.lastYt;
+    setOutdoorMode(outdoorCfg.mode === 'local' ? 'off' : outdoorCfg.mode);
+  }
+
+  /* =========================================================
      8. BOUCLE PRINCIPALE (60 FPS)
      ========================================================= */
   let lastTs = performance.now();
@@ -3389,6 +3916,7 @@ ${pts}
       updateGhostGapText();
       coachTick();
       loveTick();
+      updateOutdoorHud();
     }
     sampleAccum += dt;
     if (sampleAccum >= 1) {
@@ -3399,7 +3927,8 @@ ${pts}
       drawLiveSpark();
     }
 
-    drawWorld();
+    if (outdoor.mode === 'photos') drawOutdoorPhotos();
+    else if (outdoor.mode === 'off') drawWorld();
     drawProfile();
     requestAnimationFrame(tick);
   }
@@ -3435,6 +3964,7 @@ ${pts}
   renderAppSettings();
   updatePaceLabel(state.simSpeedKmh);
   resizeCanvases();
+  initOutdoor();
   loadRoute(generateRoute(10, 'rolling'));
   renderHistory();
   requestAnimationFrame(tick);
