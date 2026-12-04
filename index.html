@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Zwift Perso — Domyos T900C</title>
   <style>
     :root {
@@ -750,7 +754,12 @@
     </div>
 
     <div class="card">
-      <h3><span>💌 Messages d'amour</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;" onclick="previewLove()">👁 Aperçu</button></h3>
+      <h3>📱 Application</h3>
+      <div id="appSettings"></div>
+    </div>
+
+    <div class="card">
+      <h3><span>💌 Messages d'amour</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;min-width:auto;" onclick="previewLove()">👁 Aperçu</button></h3>
       <div class="toggle-row"><span>Afficher les messages pendant la course</span><input type="checkbox" id="loveOn" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
       <div class="toggle-row"><span>À chaque kilomètre</span><input type="checkbox" id="loveKm" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
       <div class="toggle-row"><span>En plus, toutes les…</span>
@@ -764,7 +773,7 @@
     </div>
 
     <div class="card">
-      <h3><span>🔊 Coach vocal</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;" onclick="testCoach()">▶ Tester</button></h3>
+      <h3><span>🔊 Coach vocal</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;min-width:auto;" onclick="testCoach()">▶ Tester</button></h3>
       <div id="coachSettings"></div>
     </div>
 
@@ -2935,6 +2944,73 @@ ${pts}
   function resetLove() { love.lastTimerSlot = 0; love.lastShownAt = -999; }
 
   /* =========================================================
+     6f. APPLICATION INSTALLABLE : service worker, installation,
+     écran toujours allumé (Screen Wake Lock), plein écran
+     ========================================================= */
+  const WAKE_KEY = 'zwift_t900c_wakelock';
+  const pwa = { deferredPrompt: null, wakeLock: null, wakePending: false };
+  const isStandalone = () => window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').then(() => renderAppSettings()).catch(e => logBLE(`Service worker non enregistré : ${e.message}`));
+    });
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pwa.deferredPrompt = e; renderAppSettings(); });
+  window.addEventListener('appinstalled', () => { pwa.deferredPrompt = null; renderAppSettings(); });
+
+  async function installApp() {
+    if (!pwa.deferredPrompt) { alert("Dans Chrome : menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil »)."); return; }
+    pwa.deferredPrompt.prompt();
+    try { await pwa.deferredPrompt.userChoice; } catch (e) {}
+    pwa.deferredPrompt = null;
+    renderAppSettings();
+  }
+
+  // Écran allumé pendant la course ou quand le tapis est connecté
+  function wakeWanted() { return localStorage.getItem(WAKE_KEY) !== '0' && (state.running || bleConnected); }
+  async function updateWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    const want = wakeWanted() && document.visibilityState === 'visible';
+    if (want && !pwa.wakeLock && !pwa.wakePending) {
+      pwa.wakePending = true;
+      try {
+        pwa.wakeLock = await navigator.wakeLock.request('screen');
+        pwa.wakeLock.addEventListener('release', () => { pwa.wakeLock = null; renderAppSettings(); });
+      } catch (e) { /* refusé (économie d'énergie…) : on réessaiera */ }
+      pwa.wakePending = false;
+      renderAppSettings();
+    } else if (!want && pwa.wakeLock) {
+      try { await pwa.wakeLock.release(); } catch (e) {}
+      pwa.wakeLock = null;
+      renderAppSettings();
+    }
+  }
+  document.addEventListener('visibilitychange', updateWakeLock);
+  function setWakeOpt(on) { localStorage.setItem(WAKE_KEY, on ? '1' : '0'); updateWakeLock(); }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }
+
+  function renderAppSettings() {
+    const el = document.getElementById('appSettings');
+    if (!el) return;
+    const installed = isStandalone();
+    const wakeOk = 'wakeLock' in navigator;
+    const swOk = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+    el.innerHTML = `
+      <div class="toggle-row"><span>${installed ? '✅ Application installée' : (pwa.deferredPrompt ? 'Installer sur l’écran d’accueil' : 'Installation : menu ⋮ → « Installer l’application »')}</span>
+        ${installed ? '' : `<button class="btn btn-sm btn-primary" style="flex:0;white-space:nowrap;min-width:auto;" onclick="installApp()">📲 Installer</button>`}</div>
+      <div class="toggle-row"><span>Garder l’écran allumé pendant la course${wakeOk ? (pwa.wakeLock ? ' <small style="color:var(--green)">(actif)</small>' : '') : ' <small>(non pris en charge)</small>'}</span>
+        <input type="checkbox" ${localStorage.getItem(WAKE_KEY) !== '0' ? 'checked' : ''} ${wakeOk ? '' : 'disabled'} onchange="setWakeOpt(this.checked)" style="width:20px;height:20px;accent-color:var(--accent);" /></div>
+      <div class="toggle-row"><span>Plein écran</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;min-width:auto;" onclick="toggleFullscreen()">⛶ ${document.fullscreenElement ? 'Quitter' : 'Activer'}</button></div>
+      <div class="toggle-row"><span>Hors ligne</span><span style="font-size:0.78rem;color:${swOk ? 'var(--green)' : 'var(--muted)'};">${swOk ? 'prêt (fonctionne sans réseau)' : 'disponible après le 2ᵉ chargement en https'}</span></div>`;
+  }
+  document.addEventListener('fullscreenchange', renderAppSettings);
+
+  /* =========================================================
      7. RENDU VISUEL : MONDE + PETIT BONHOMME + PROFIL
      ========================================================= */
   const worldCanvas = document.getElementById('worldCanvas');
@@ -3317,6 +3393,7 @@ ${pts}
     sampleAccum += dt;
     if (sampleAccum >= 1) {
       sampleAccum = 0;
+      updateWakeLock();
       liveSamples.push({ hr: currentHR(), spd: state.speedKmh });
       if (liveSamples.length > 180) liveSamples.shift();
       drawLiveSpark();
@@ -3355,6 +3432,7 @@ ${pts}
   renderWorkoutLists();
   renderCoachSettings();
   renderLoveSettings();
+  renderAppSettings();
   updatePaceLabel(state.simSpeedKmh);
   resizeCanvases();
   loadRoute(generateRoute(10, 'rolling'));
