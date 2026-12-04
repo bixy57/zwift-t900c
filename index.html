@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Zwift Perso — Domyos T900C</title>
   <style>
     :root {
@@ -89,7 +93,7 @@
     /* Tabs */
     nav.tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       background: var(--panel);
       border-bottom: 1px solid var(--border);
     }
@@ -98,8 +102,8 @@
       background: none;
       border: none;
       color: var(--muted);
-      padding: 11px 4px;
-      font-size: 0.8rem;
+      padding: 11px 2px;
+      font-size: 0.76rem;
       font-weight: 700;
       border-bottom: 3px solid transparent;
       cursor: pointer;
@@ -412,6 +416,43 @@
     .pace-input { display: flex; gap: 6px; align-items: center; }
     .pace-input input { width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
 
+    /* Messages d'amour plein écran */
+    .love-overlay { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      padding: 28px; text-align: center; background: radial-gradient(circle at 50% 40%, rgba(219, 39, 119, 0.96), rgba(76, 5, 25, 0.97));
+      opacity: 0; pointer-events: none; transition: opacity 0.5s; overflow: hidden; }
+    .love-overlay.show { opacity: 1; pointer-events: auto; }
+    .love-text { font-size: clamp(2rem, 9vw, 4.2rem); font-weight: 900; line-height: 1.15; color: #fff; text-shadow: 0 4px 24px rgba(0,0,0,0.35); max-width: 900px; }
+    .love-sig { font-size: clamp(1.1rem, 5vw, 1.8rem); font-weight: 700; color: #fbcfe8; font-style: italic; }
+    .love-sub { font-size: 0.9rem; font-weight: 800; color: #fce7f3; letter-spacing: 1px; text-transform: uppercase; opacity: 0.85; }
+    .love-hint { position: absolute; bottom: 18px; font-size: 0.72rem; color: #fbcfe8; opacity: 0.7; }
+    .love-heart { position: absolute; bottom: -40px; font-size: 28px; animation: floatUp 6s linear infinite; opacity: 0.8; }
+    @keyframes floatUp { to { transform: translateY(-110vh) rotate(25deg); opacity: 0; } }
+    .love-overlay.show .love-text { animation: pop 0.6s ease-out; }
+    @keyframes pop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    textarea.love-msgs { width: 100%; min-height: 170px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 9px; font-size: 0.85rem; font-family: inherit; line-height: 1.45; }
+
+    .ghost-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--border); background: rgba(15, 23, 42, 0.85); }
+
+    /* Séances guidées */
+    .wk-panel { border-color: rgba(249, 115, 22, 0.55); }
+    .wk-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--muted); font-weight: 700; margin-bottom: 4px; gap: 8px; }
+    .wk-main { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+    .wk-step { font-size: 1.15rem; font-weight: 800; }
+    .wk-target { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .wk-remain { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1; }
+    .wk-bar { height: 7px; background: var(--panel-light); border-radius: 4px; margin: 8px 0 6px; overflow: hidden; }
+    .wk-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+    .wk-timeline { display: flex; gap: 2px; height: 8px; margin-bottom: 6px; }
+    .wk-timeline span { border-radius: 2px; min-width: 3px; opacity: 0.45; }
+    .wk-timeline span.cur { opacity: 1; outline: 1px solid #fff; }
+    .wk-timeline span.past { opacity: 0.18; }
+    .wk-next { font-size: 0.76rem; color: var(--muted); margin-bottom: 8px; }
+    .wk-k-warm { background: #38bdf8; } .wk-k-work { background: #f97316; } .wk-k-rest { background: #22c55e; } .wk-k-cool { background: #818cf8; }
+    .wk-row { display: grid; grid-template-columns: 0.9fr 1.15fr 1fr 1fr; gap: 6px; align-items: end; margin-bottom: 8px; }
+    .wk-row input, .wk-row select, .wk-name { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem; width: 100%; }
+    .wk-row label { font-size: 0.7rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+    .wk-row .wk-title { font-size: 0.8rem; font-weight: 800; align-self: center; }
+
     .ble-btn, .hr-btn { white-space: nowrap; }
     @media (max-width: 440px) {
       header { padding: 8px 10px; }
@@ -442,6 +483,18 @@
   </div>
 </header>
 
+<div class="love-overlay" id="loveOverlay" onclick="hideLoveMessage()">
+  <span class="love-heart" style="left:8%;animation-delay:0s;">❤</span>
+  <span class="love-heart" style="left:26%;animation-delay:2.1s;font-size:22px;">💕</span>
+  <span class="love-heart" style="left:52%;animation-delay:1s;">❤</span>
+  <span class="love-heart" style="left:72%;animation-delay:3.2s;font-size:20px;">💖</span>
+  <span class="love-heart" style="left:88%;animation-delay:4.4s;">❤</span>
+  <div class="love-sub" id="loveSub"></div>
+  <div class="love-text" id="loveText"></div>
+  <div class="love-sig" id="loveSigOut"></div>
+  <div class="love-hint">Touchez pour fermer</div>
+</div>
+
 <div class="live-bar" id="liveBar">
   <div class="live-cell">
     <div class="live-top"><span id="hrHeart" class="hr-heart">❤</span><span class="live-val" id="liveHR">--</span><span class="live-unit">bpm</span></div>
@@ -458,10 +511,11 @@
 </div>
 
 <nav class="tabs">
-  <button class="active" onclick="switchTab('run', this)">Course</button>
-  <button onclick="switchTab('routes', this)">Parcours</button>
-  <button onclick="switchTab('history', this)">Historique</button>
-  <button onclick="switchTab('debug', this)">Debug BLE</button>
+  <button class="active" data-tab="run" onclick="switchTab('run', this)">Course</button>
+  <button data-tab="workouts" onclick="switchTab('workouts', this)">Séances</button>
+  <button data-tab="routes" onclick="switchTab('routes', this)">Parcours</button>
+  <button data-tab="history" onclick="switchTab('history', this)">Historique</button>
+  <button data-tab="debug" onclick="switchTab('debug', this)">Réglages</button>
 </nav>
 
 <main>
@@ -474,6 +528,25 @@
       </div>
       <canvas id="worldCanvas"></canvas>
       <canvas id="profileCanvas"></canvas>
+      <div id="ghostBar" class="ghost-bar"></div>
+    </div>
+
+    <div class="card wk-panel" id="workoutPanel" style="display:none;">
+      <div class="wk-head"><span id="wkName">Séance</span><span id="wkCount"></span></div>
+      <div class="wk-timeline" id="wkTimeline"></div>
+      <div class="wk-main">
+        <div>
+          <div class="wk-step" id="wkStep">Prêt</div>
+          <div class="wk-target" id="wkTarget">Appuyez sur ▶ Démarrer</div>
+        </div>
+        <div class="wk-remain" id="wkRemain">--</div>
+      </div>
+      <div class="wk-bar"><i id="wkBar"></i></div>
+      <div class="wk-next" id="wkNext"></div>
+      <div class="btn-row">
+        <button class="btn btn-sm" onclick="skipWorkoutStep()">⏭ Étape suivante</button>
+        <button class="btn btn-sm btn-danger" onclick="stopWorkout()">✕ Arrêter la séance</button>
+      </div>
     </div>
 
     <div class="metrics-grid">
@@ -550,6 +623,59 @@
     </div>
   </section>
 
+  <!-- TAB : SÉANCES GUIDÉES -->
+  <section id="tab-workouts" class="tab-pane">
+    <div class="card">
+      <h3>Séances prêtes</h3>
+      <div class="route-list" id="workoutPresets"></div>
+    </div>
+    <div class="card">
+      <h3>Mes séances</h3>
+      <div class="route-list" id="workoutCustom"></div>
+    </div>
+    <div class="card">
+      <h3><span id="wkEdTitle">Créer une séance</span><button class="btn btn-sm" style="flex:0;" onclick="resetWorkoutEditor()">Vider</button></h3>
+      <input class="wk-name" id="wkEdName" placeholder="Nom (ex : 8 × 300 m)" style="margin-bottom:10px;" />
+      <div class="wk-row">
+        <span class="wk-title">Échauffement</span>
+        <label>Durée (min)<input id="wkEdWarmMin" inputmode="numeric" value="10" /></label>
+        <label>Allure<input id="wkEdWarmPace" inputmode="numeric" value="6:30" /></label>
+        <span></span>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title">Répétitions</span>
+        <label>Nombre<input id="wkEdReps" inputmode="numeric" value="6" /></label>
+        <span></span><span></span>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title" style="color:var(--accent);">Effort</span>
+        <label><select id="wkEdWorkType"><option value="dist">Mètres</option><option value="time">Durée m:ss</option></select><input id="wkEdWorkVal" inputmode="numeric" value="400" /></label>
+        <label>Allure<input id="wkEdWorkPace" inputmode="numeric" value="3:45" /></label>
+        <label>Pente<select id="wkEdWorkInc"></select></label>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title" style="color:var(--green);">Récup</span>
+        <label><select id="wkEdRestType"><option value="time">Durée m:ss</option><option value="dist">Mètres</option></select><input id="wkEdRestVal" inputmode="numeric" value="1:00" /></label>
+        <label>Allure<input id="wkEdRestPace" inputmode="numeric" value="7:00" /></label>
+        <label>Pente<select id="wkEdRestInc"></select></label>
+      </div>
+      <div class="wk-row">
+        <span class="wk-title">Retour au calme</span>
+        <label>Durée (min)<input id="wkEdCoolMin" inputmode="numeric" value="5" /></label>
+        <label>Allure<input id="wkEdCoolPace" inputmode="numeric" value="7:00" /></label>
+        <span></span>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-sm" onclick="saveWorkoutFromEditor(false)">💾 Enregistrer</button>
+        <button class="btn btn-sm btn-primary" onclick="saveWorkoutFromEditor(true)">▶ Enregistrer et lancer</button>
+      </div>
+      <p style="font-size:0.72rem;color:var(--muted);margin:10px 0 0 0;line-height:1.45;">
+        Allures en min/km (ex : 3:45). La vitesse change en douceur (0,5 km/h par seconde) et la pente par paliers de 0,5 %.
+        « Parcours » = la pente suit le parcours actif. La séance démarre quand vous appuyez sur ▶ Démarrer.
+      </p>
+    </div>
+  </section>
+
   <!-- TAB 2: PARCOURS -->
   <section id="tab-routes" class="tab-pane">
     <div class="card">
@@ -614,6 +740,10 @@
         <button class="btn btn-sm btn-danger" style="flex:0;" onclick="clearHistory()">Tout effacer</button>
       </h3>
       <div id="historyList"></div>
+      <p style="font-size:0.72rem;color:var(--muted);margin:8px 0 0 0;line-height:1.45;">
+        <strong>TCX</strong> / <strong>FIT</strong> : téléchargez le fichier puis importez-le sur strava.com (Téléverser une activité → Fichier) ou dans Garmin Connect (Importer des données).
+        L'altitude est celle du parcours virtuel ; la course est marquée « tapis ».
+      </p>
     </div>
   </section>
 
@@ -621,6 +751,30 @@
   <section id="tab-debug" class="tab-pane">
     <div class="warn-box">
       ⚠️ <strong>Sécurité T900C :</strong> Testez toujours l'envoi de commandes d'inclinaison <strong>à vide (personne sur le tapis)</strong> avec la clé de sécurité en place. Pensez à fermer <em>nRF Connect</em> avant de connecter Chrome.
+    </div>
+
+    <div class="card">
+      <h3>📱 Application</h3>
+      <div id="appSettings"></div>
+    </div>
+
+    <div class="card">
+      <h3><span>💌 Messages d'amour</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;min-width:auto;" onclick="previewLove()">👁 Aperçu</button></h3>
+      <div class="toggle-row"><span>Afficher les messages pendant la course</span><input type="checkbox" id="loveOn" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div class="toggle-row"><span>À chaque kilomètre</span><input type="checkbox" id="loveKm" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div class="toggle-row"><span>En plus, toutes les…</span>
+        <select id="loveEvery" onchange="saveLoveCfg()" style="width:120px;"><option value="0">jamais</option><option value="3">3 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select></div>
+      <div class="toggle-row"><span>Lire aussi le message à voix haute</span><input type="checkbox" id="loveSpeak" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div class="toggle-row"><span>Signature</span><input type="text" id="loveSig" onchange="saveLoveCfg()" placeholder="ex : Cédric" style="width:150px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:8px;" /></div>
+      <label class="field" style="margin-top:8px;">Messages (un par ligne, tirés au hasard sans répétition)
+        <textarea class="love-msgs" id="loveMsgs" onchange="saveLoveCfg()"></textarea>
+      </label>
+      <button class="btn btn-sm" style="margin-top:8px;width:100%;" onclick="restoreLoveDefaults()">Remettre les messages par défaut</button>
+    </div>
+
+    <div class="card">
+      <h3><span>🔊 Coach vocal</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;min-width:auto;" onclick="testCoach()">▶ Tester</button></h3>
+      <div id="coachSettings"></div>
     </div>
 
     <div class="card">
@@ -789,6 +943,7 @@
       `<strong>${route.name}</strong><br>` +
       `Distance : ${(route.totalM / 1000).toFixed(2)} km • Dénivelé + estimé : ${route.totalGainM} m • Pente max : ${maxGrade.toFixed(1)}%<br>` +
       `Nombre de segments : ${route.segments.length}` +
+      (typeof getGhosts === 'function' && getGhosts()[route.id || route.name] ? `<br>👻 Fantôme disponible : ${formatTime(getGhosts()[route.id || route.name].timeSec)}` : '') +
       (route.source ? `<br><em>${route.source}</em>` : '') +
       (route.info ? `<br>${route.info}` : '');
     resetSession();
@@ -799,7 +954,7 @@
     const dist = parseFloat(document.getElementById('genDist').value);
     const prof = document.getElementById('genProfile').value;
     loadRoute(generateRoute(dist, prof));
-    switchTab('run', document.querySelector('nav.tabs button'));
+    switchTab('run', tabBtn('run'));
   }
 
   function haversineM(lat1, lon1, lat2, lon2) {
@@ -858,7 +1013,7 @@
           totalGainM: Math.round(totalGain),
           segments
         });
-        switchTab('run', document.querySelector('nav.tabs button'));
+        switchTab('run', tabBtn('run'));
       } catch (err) {
         alert('Erreur lecture GPX : ' + err.message);
       }
@@ -1022,7 +1177,7 @@
     const cached = getIGNCache()[id];
     loadRoute(buildRouteFromProfile(def, cached || waypointProfile(def), !!cached));
     renderRouteLists();
-    switchTab('run', document.querySelector('nav.tabs button'));
+    switchTab('run', tabBtn('run'));
     if (cached) return;
     try {
       const prof = await fetchIGNProfile(def);
@@ -1467,7 +1622,27 @@
 
   // Historique court pour la mini-courbe de la barre (1 point / s, 3 min)
   const liveSamples = [];
-  const session = { hrSum: 0, hrTime: 0, hrMax: 0 };
+  // track : un point toutes les 2 s [temps (s), distance (m), FC, vitesse (km/h), pente (%), altitude du parcours (m)]
+  const session = { hrSum: 0, hrTime: 0, hrMax: 0, track: [], startedAt: null, lastKm: 0, lastKmTime: 0 };
+  function recordTrackPoint(force) {
+    const last = session.track[session.track.length - 1];
+    if (!force && last && state.elapsedSec - last[0] < 2) return;
+    if (session.startedAt === null) session.startedAt = Date.now() - state.elapsedSec * 1000;
+    session.track.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10, currentHR(),
+      Math.round(state.speedKmh * 10) / 10, Math.round((bleConnected ? state.treadmillIncline : state.currentGrade) * 10) / 10,
+      routeElevAt(state.distanceM)]);
+  }
+  // Altitude « virtuelle » du parcours à la distance d (pour l'export)
+  function routeElevAt(d) {
+    const segs = state.route && state.route.segments;
+    if (!segs || !segs.length) return null;
+    if (d >= segs[segs.length - 1].distM) return Math.round(segs[segs.length - 1].elev * 10) / 10;
+    let i = 1;
+    while (i < segs.length - 1 && segs[i].distM < d) i++;
+    const a = segs[i - 1], b = segs[i];
+    const f = b.distM > a.distM ? Math.max(0, Math.min(1, (d - a.distM) / (b.distM - a.distM))) : 0;
+    return Math.round((a.elev + (b.elev - a.elev) * f) * 10) / 10;
+  }
 
   function updateLiveBar() {
     const hr = currentHR();
@@ -1773,6 +1948,7 @@
 
   function toggleRun() {
     state.running = !state.running;
+    if (state.running && typeof speak === 'function') speak(state.elapsedSec > 0 ? 'On repart !' : "C'est parti !", true);
     if (bleConnected && bleProtocol === 'domyos') {
       if (state.running) startDomyosTape(); else stopDomyosTape();
     }
@@ -1867,6 +2043,11 @@
     state.elevGainM = 0;
     state.currentGrade = 0;
     session.hrSum = 0; session.hrTime = 0; session.hrMax = 0;
+    session.track = []; session.startedAt = null; session.lastKm = 0; session.lastKmTime = 0;
+    if (typeof resetCoach === 'function') resetCoach();
+    if (typeof resetLove === 'function') resetLove();
+    if (typeof renderGhostBar === 'function') renderGhostBar();
+    if (typeof workout !== 'undefined' && workout.def) { workout.idx = -1; workout.done = false; renderWorkoutPanel(); }
     updateRunButton();
     updateMetricsUI();
   }
@@ -1898,8 +2079,293 @@
 
     const grades = getGradeAtDistance(state.distanceM);
     state.currentGrade = grades.current;
+    const wInc = typeof workoutIncline === 'function' ? workoutIncline() : null;
+    if (wInc !== null) { state.currentGrade = bleConnected ? state.treadmillIncline : wInc; grades.current = state.currentGrade; }
     document.getElementById('mGrade').textContent = `${grades.current.toFixed(1)}%`;
     document.getElementById('mNextGrade').textContent = `Proch: ${grades.next.toFixed(1)}%`;
+  }
+
+  /* =========================================================
+     5b. SÉANCES GUIDÉES (fractionné : vitesse et pente pilotées)
+     Une séance = échauffement + N × (effort, récup) + retour au calme.
+     Allures en secondes par km, pente null = suit le parcours.
+     ========================================================= */
+  const listeners = {};
+  function on(name, fn) { (listeners[name] = listeners[name] || []).push(fn); }
+  function emit(name, data) { (listeners[name] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(e); } }); }
+
+  const WORKOUT_KEY = 'zwift_t900c_workouts_v1';
+  const WORKOUT_PRESETS = [
+    { id: 'p400', name: '6 × 400 m à 3:45', warm: { min: 10, pace: 390 }, reps: 6,
+      work: { type: 'dist', value: 400, pace: 225, incline: null }, rest: { type: 'time', value: 60, pace: 420, incline: null }, cool: { min: 5, pace: 420 } },
+    { id: 'p1000', name: '5 × 1000 m à 4:15', warm: { min: 10, pace: 390 }, reps: 5,
+      work: { type: 'dist', value: 1000, pace: 255, incline: null }, rest: { type: 'time', value: 120, pace: 420, incline: null }, cool: { min: 5, pace: 420 } },
+    { id: 'p3030', name: '10 × 1 min vite / 1 min lent', warm: { min: 10, pace: 390 }, reps: 10,
+      work: { type: 'time', value: 60, pace: 225, incline: null }, rest: { type: 'time', value: 60, pace: 420, incline: null }, cool: { min: 5, pace: 420 } },
+    { id: 'pseuil', name: '3 × 8 min au seuil (4:30)', warm: { min: 12, pace: 390 }, reps: 3,
+      work: { type: 'time', value: 480, pace: 270, incline: null }, rest: { type: 'time', value: 120, pace: 400, incline: null }, cool: { min: 8, pace: 420 } },
+    { id: 'pcotes', name: '8 × 2 min en côte à 6 %', warm: { min: 10, pace: 390 }, reps: 8,
+      work: { type: 'time', value: 120, pace: 330, incline: 6 }, rest: { type: 'time', value: 120, pace: 420, incline: 0 }, cool: { min: 5, pace: 420 } }
+  ];
+
+  function getCustomWorkouts() { try { return JSON.parse(localStorage.getItem(WORKOUT_KEY) || '[]'); } catch { return []; } }
+  function setCustomWorkouts(list) { localStorage.setItem(WORKOUT_KEY, JSON.stringify(list)); }
+  function findWorkout(id) { return WORKOUT_PRESETS.find(w => w.id === id) || getCustomWorkouts().find(w => w.id === id); }
+
+  function buildWorkoutSteps(o) {
+    const steps = [];
+    if (o.warm && o.warm.min > 0) steps.push({ kind: 'warm', type: 'time', value: o.warm.min * 60, pace: o.warm.pace, incline: null });
+    for (let i = 1; i <= o.reps; i++) {
+      steps.push({ kind: 'work', rep: i, reps: o.reps, ...o.work });
+      if (i < o.reps && o.rest && o.rest.value > 0) steps.push({ kind: 'rest', rep: i, reps: o.reps, ...o.rest });
+    }
+    if (o.cool && o.cool.min > 0) steps.push({ kind: 'cool', type: 'time', value: o.cool.min * 60, pace: o.cool.pace, incline: null });
+    return steps;
+  }
+  const stepSeconds = s => s.type === 'time' ? s.value : s.value * s.pace / 1000;
+  const stepMeters = s => s.type === 'dist' ? s.value : s.value * 1000 / s.pace;
+  function fmtMinSec(sec) { sec = Math.round(sec); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
+  function fmtPaceSec(sec) { return fmtMinSec(sec); }
+  function parseMinSec(str, min, max) {
+    const m = String(str).trim().match(/^(\d{1,3})(?:[:'.,h ](\d{1,2}))?$/);
+    if (!m || (m[2] && parseInt(m[2], 10) > 59)) return null;
+    const sec = parseInt(m[1], 10) * 60 + (m[2] ? parseInt(m[2], 10) : 0);
+    return sec >= min && sec <= max ? sec : null;
+  }
+  function fmtStepAmount(s) { return s.type === 'dist' ? (s.value >= 1000 && s.value % 100 === 0 ? `${(s.value / 1000).toString().replace('.', ',')} km` : `${s.value} m`) : (s.value % 60 ? fmtMinSec(s.value) : `${s.value / 60} min`); }
+  function stepLabel(s) {
+    if (s.kind === 'warm') return 'Échauffement';
+    if (s.kind === 'cool') return 'Retour au calme';
+    if (s.kind === 'work') return `Effort ${s.rep}/${s.reps}`;
+    return `Récup ${s.rep}/${s.reps - 1}`;
+  }
+  function stepTargetText(s) {
+    return `${fmtStepAmount(s)} à ${fmtPaceSec(s.pace)}/km (${paceToKmh(s.pace).toFixed(1)} km/h)` + (s.incline !== null && s.incline !== undefined ? ` · pente ${s.incline} %` : '');
+  }
+  function workoutSummary(o) {
+    const steps = buildWorkoutSteps(o);
+    const t = steps.reduce((a, s) => a + stepSeconds(s), 0);
+    const d = steps.reduce((a, s) => a + stepMeters(s), 0);
+    return `≈ ${Math.round(t / 60)} min · ${(d / 1000).toFixed(1)} km · effort ${fmtStepAmount(o.work)} à ${fmtPaceSec(o.work.pace)}` +
+      (o.work.incline ? ` (${o.work.incline} %)` : '') + (o.rest && o.rest.value ? `, récup ${fmtStepAmount(o.rest)}` : '');
+  }
+
+  const workout = { def: null, steps: [], idx: -1, stepStartDist: 0, stepStartTime: 0, done: false };
+
+  function launchWorkout(id) {
+    const def = typeof id === 'string' ? findWorkout(id) : id;
+    if (!def) return;
+    if (state.running && !confirm('Une course est en cours. Lancer la séance maintenant (la séance commence tout de suite) ?')) return;
+    workout.def = def;
+    workout.steps = buildWorkoutSteps(def);
+    workout.idx = -1;
+    workout.done = false;
+    renderWorkoutPanel();
+    switchTab('run', tabBtn('run'));
+    if (state.running) enterWorkoutStep(0);
+  }
+
+  function stopWorkout() {
+    if (workout.def && !workout.done && state.running && !confirm('Arrêter la séance guidée ? Le tapis garde sa vitesse actuelle.')) return;
+    workout.def = null; workout.steps = []; workout.idx = -1; workout.done = false;
+    renderWorkoutPanel();
+  }
+
+  function enterWorkoutStep(i) {
+    workout.idx = i;
+    workout.stepStartDist = state.distanceM;
+    workout.stepStartTime = state.elapsedSec;
+    const s = workout.steps[i];
+    setPace(s.pace);
+    renderWorkoutPanel();
+    emit('workoutStep', { step: s, index: i, next: workout.steps[i + 1] || null });
+  }
+
+  function skipWorkoutStep() {
+    if (!workout.def || workout.done) return;
+    if (workout.idx < 0) { if (state.running) enterWorkoutStep(0); return; }
+    if (workout.idx + 1 < workout.steps.length) enterWorkoutStep(workout.idx + 1); else finishWorkout();
+  }
+
+  function finishWorkout() {
+    workout.done = true;
+    renderWorkoutPanel();
+    emit('workoutDone', { def: workout.def });
+  }
+
+  function workoutProgress() {
+    const s = workout.steps[workout.idx];
+    if (!s) return null;
+    const done = s.type === 'dist' ? state.distanceM - workout.stepStartDist : state.elapsedSec - workout.stepStartTime;
+    return { step: s, done, remain: Math.max(0, s.value - done), frac: Math.min(1, done / s.value) };
+  }
+
+  // Appelé par la boucle principale
+  function workoutTick() {
+    if (!workout.def || workout.done || !state.running) return;
+    if (workout.idx < 0) { enterWorkoutStep(0); return; }
+    const p = workoutProgress();
+    if (p && p.remain <= 0) {
+      if (workout.idx + 1 < workout.steps.length) enterWorkoutStep(workout.idx + 1); else finishWorkout();
+    }
+  }
+
+  // Pente imposée par la séance (null = suit le parcours)
+  function workoutIncline() {
+    if (!workout.def || workout.done || workout.idx < 0) return null;
+    const s = workout.steps[workout.idx];
+    return (s.incline === null || s.incline === undefined) ? null : s.incline;
+  }
+  function workoutActive() { return !!workout.def && !workout.done; }
+
+  function renderWorkoutPanel() {
+    const panel = document.getElementById('workoutPanel');
+    if (!workout.def) { panel.style.display = 'none'; return; }
+    panel.style.display = '';
+    document.getElementById('wkName').textContent = '🏁 ' + workout.def.name;
+    const totalSec = workout.steps.reduce((a, s) => a + stepSeconds(s), 0) || 1;
+    document.getElementById('wkTimeline').innerHTML = workout.steps.map((s, i) =>
+      `<span class="wk-k-${s.kind}${i === workout.idx ? ' cur' : (i < workout.idx || workout.done ? ' past' : '')}" style="flex:${(stepSeconds(s) / totalSec * 100).toFixed(2)}"></span>`).join('');
+    const workCount = workout.steps.filter(s => s.kind === 'work').length;
+    const cur = workout.steps[workout.idx];
+    document.getElementById('wkCount').textContent = workout.done ? 'Terminée' : (cur ? `étape ${workout.idx + 1}/${workout.steps.length}` : `${workCount} efforts`);
+    if (workout.done) {
+      document.getElementById('wkStep').textContent = 'Séance terminée 🎉';
+      document.getElementById('wkTarget').textContent = 'Bravo ! Vous pouvez terminer et sauver la course.';
+      document.getElementById('wkRemain').textContent = '✓';
+      document.getElementById('wkNext').textContent = '';
+      document.getElementById('wkBar').style.width = '100%';
+      return;
+    }
+    if (!cur) {
+      const first = workout.steps[0];
+      document.getElementById('wkStep').textContent = 'Prêt';
+      document.getElementById('wkTarget').textContent = 'Appuyez sur ▶ Démarrer pour lancer la séance';
+      document.getElementById('wkRemain').textContent = '--';
+      document.getElementById('wkNext').textContent = first ? `D'abord : ${stepLabel(first)} · ${stepTargetText(first)}` : '';
+      document.getElementById('wkBar').style.width = '0';
+      return;
+    }
+    document.getElementById('wkStep').textContent = stepLabel(cur);
+    document.getElementById('wkTarget').textContent = stepTargetText(cur);
+    const next = workout.steps[workout.idx + 1];
+    document.getElementById('wkNext').textContent = next ? `Ensuite : ${stepLabel(next)} · ${stepTargetText(next)}` : 'Dernière étape';
+    updateWorkoutProgressUI();
+  }
+
+  function updateWorkoutProgressUI() {
+    if (!workout.def || workout.done || workout.idx < 0) return;
+    const p = workoutProgress();
+    if (!p) return;
+    document.getElementById('wkRemain').textContent = p.step.type === 'dist' ? `${Math.ceil(p.remain)} m` : fmtMinSec(Math.ceil(p.remain));
+    document.getElementById('wkBar').style.width = `${(p.frac * 100).toFixed(1)}%`;
+  }
+
+  // ----- Liste et éditeur -----
+  function renderWorkoutLists() {
+    const item = (w, custom) => `<div class="route-item">
+        <div onclick="launchWorkout('${w.id}')" style="flex:1;">
+          <div class="route-name">${escapeHTML(w.name)}</div>
+          <div class="route-meta">${workoutSummary(w)}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" style="min-width:auto;" onclick="editWorkout('${w.id}')" title="Modifier">✎</button>
+          ${custom ? `<button class="btn btn-sm btn-danger" style="min-width:auto;" onclick="deleteWorkout('${w.id}')" title="Supprimer">✕</button>` : ''}
+          <button class="btn btn-sm btn-primary" style="min-width:auto;" onclick="launchWorkout('${w.id}')">▶</button>
+        </div>
+      </div>`;
+    document.getElementById('workoutPresets').innerHTML = WORKOUT_PRESETS.map(w => item(w, false)).join('');
+    const custom = getCustomWorkouts();
+    document.getElementById('workoutCustom').innerHTML = custom.length ? custom.map(w => item(w, true)).join('')
+      : '<p style="font-size:0.8rem;color:var(--muted);margin:0;">Aucune séance perso. Créez-en une ci-dessous (ou ✎ sur une séance prête pour la modifier).</p>';
+  }
+
+  function escapeHTML(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  let editingWorkoutId = null;
+  function fillInclineSelects() {
+    for (const id of ['wkEdWorkInc', 'wkEdRestInc']) {
+      document.getElementById(id).innerHTML = '<option value="">Parcours</option>' +
+        Array.from({ length: 21 }, (_, i) => i / 2).map(v => `<option value="${v}">${String(v).replace('.', ',')} %</option>`).join('');
+    }
+  }
+  function setEditor(o) {
+    const v = (id, x) => { document.getElementById(id).value = x; };
+    v('wkEdName', o.name || '');
+    v('wkEdWarmMin', o.warm ? o.warm.min : 0); v('wkEdWarmPace', fmtPaceSec(o.warm ? o.warm.pace : 390));
+    v('wkEdReps', o.reps);
+    v('wkEdWorkType', o.work.type); v('wkEdWorkVal', o.work.type === 'dist' ? o.work.value : fmtMinSec(o.work.value));
+    v('wkEdWorkPace', fmtPaceSec(o.work.pace)); v('wkEdWorkInc', o.work.incline === null ? '' : String(o.work.incline));
+    const r = o.rest || { type: 'time', value: 0, pace: 420, incline: null };
+    v('wkEdRestType', r.type); v('wkEdRestVal', r.type === 'dist' ? r.value : fmtMinSec(r.value));
+    v('wkEdRestPace', fmtPaceSec(r.pace)); v('wkEdRestInc', r.incline === null ? '' : String(r.incline));
+    v('wkEdCoolMin', o.cool ? o.cool.min : 0); v('wkEdCoolPace', fmtPaceSec(o.cool ? o.cool.pace : 420));
+  }
+  function editWorkout(id) {
+    const w = findWorkout(id);
+    if (!w) return;
+    const isPreset = WORKOUT_PRESETS.some(p => p.id === id);
+    editingWorkoutId = isPreset ? null : id;
+    setEditor(isPreset ? { ...w, name: w.name + ' (perso)' } : w);
+    document.getElementById('wkEdTitle').textContent = isPreset ? 'Copie modifiable' : 'Modifier la séance';
+    document.getElementById('wkEdName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function resetWorkoutEditor() {
+    editingWorkoutId = null;
+    document.getElementById('wkEdTitle').textContent = 'Créer une séance';
+    setEditor({ name: '', warm: { min: 10, pace: 390 }, reps: 6, work: { type: 'dist', value: 400, pace: 225, incline: null },
+      rest: { type: 'time', value: 60, pace: 420, incline: null }, cool: { min: 5, pace: 420 } });
+  }
+  function readEditor() {
+    const g = id => document.getElementById(id).value.trim();
+    const errs = [];
+    const pace = (id, label) => { const p = parsePace(g(id)); if (!p) errs.push(`${label} : allure invalide (ex 5:30)`); return p; };
+    const amount = (typeId, valId, label) => {
+      const type = g(typeId);
+      if (type === 'dist') { const m = parseInt(g(valId), 10); if (!(m >= 50 && m <= 42195)) errs.push(`${label} : distance entre 50 et 42195 m`); return { type, value: m }; }
+      const s = parseMinSec(g(valId), 5, 7200); if (!s) errs.push(`${label} : durée invalide (ex 1:30 ou 2 pour 2 min)`); return { type, value: s };
+    };
+    const inc = id => g(id) === '' ? null : Math.max(0, Math.min(10, parseFloat(g(id))));
+    const num = (id, lo, hi, label) => { const n = parseFloat(g(id).replace(',', '.')); if (!(n >= lo && n <= hi)) errs.push(`${label} : entre ${lo} et ${hi}`); return n; };
+    const reps = Math.round(num('wkEdReps', 1, 50, 'Répétitions'));
+    const warmMin = num('wkEdWarmMin', 0, 60, 'Échauffement (min)');
+    const coolMin = num('wkEdCoolMin', 0, 60, 'Retour au calme (min)');
+    const work = { ...amount('wkEdWorkType', 'wkEdWorkVal', 'Effort'), pace: pace('wkEdWorkPace', 'Effort'), incline: inc('wkEdWorkInc') };
+    const restRaw = g('wkEdRestVal');
+    const rest = (restRaw === '' || restRaw === '0') ? { type: 'time', value: 0, pace: 420, incline: null }
+      : { ...amount('wkEdRestType', 'wkEdRestVal', 'Récup'), pace: pace('wkEdRestPace', 'Récup'), incline: inc('wkEdRestInc') };
+    const warm = { min: warmMin, pace: warmMin > 0 ? pace('wkEdWarmPace', 'Échauffement') : 390 };
+    const cool = { min: coolMin, pace: coolMin > 0 ? pace('wkEdCoolPace', 'Retour au calme') : 420 };
+    if (errs.length) { alert(errs.join('\n')); return null; }
+    const o = { id: editingWorkoutId || ('c' + Date.now()), name: g('wkEdName'), warm, reps, work, rest, cool };
+    if (!o.name) o.name = `${reps} × ${fmtStepAmount(work)} à ${fmtPaceSec(work.pace)}`;
+    return o;
+  }
+  function saveWorkoutFromEditor(andLaunch) {
+    const o = readEditor();
+    if (!o) return;
+    const list = getCustomWorkouts();
+    const i = list.findIndex(w => w.id === o.id);
+    if (i >= 0) list[i] = o; else list.unshift(o);
+    setCustomWorkouts(list);
+    editingWorkoutId = o.id;
+    document.getElementById('wkEdTitle').textContent = 'Modifier la séance';
+    renderWorkoutLists();
+    if (andLaunch) launchWorkout(o.id);
+  }
+  function deleteWorkout(id) {
+    if (!confirm('Supprimer cette séance ?')) return;
+    setCustomWorkouts(getCustomWorkouts().filter(w => w.id !== id));
+    if (editingWorkoutId === id) resetWorkoutEditor();
+    renderWorkoutLists();
+  }
+
+  // Pente : on rejoint la consigne par paliers de 0,5 % (un palier toutes les ~2 s)
+  function sendInclineSmooth(target) {
+    const goal = Math.max(0, Math.min(10, Math.round(target * 2) / 2));
+    const base = lastSentIncline >= 0 ? lastSentIncline : Math.round((state.treadmillIncline || 0) * 2) / 2;
+    const next = base + Math.max(-0.5, Math.min(0.5, goal - base));
+    sendIncline(next);
   }
 
   /* =========================================================
@@ -1918,23 +2384,33 @@
       return;
     }
     const avgKmh = state.elapsedSec > 0 ? (state.distanceM / 1000) / (state.elapsedSec / 3600) : 0;
+    recordTrackPoint(true);
+    const prevGhost = state.route ? getGhosts()[routeKey(state.route)] : null;
+    const newRecord = maybeSaveGhost();
     const item = {
       id: Date.now(),
       date: new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
       route: state.route ? state.route.name : 'Course libre',
+      workout: workout.def ? workout.def.name + (workout.done ? '' : ' (non terminée)') : null,
       distKm: (state.distanceM / 1000).toFixed(2),
       timeStr: formatTime(state.elapsedSec),
       pace: formatPace(avgKmh),
       elev: Math.round(state.elevGainM),
       hrAvg: session.hrTime > 30 ? Math.round(session.hrSum / session.hrTime) : null,
-      hrMax: session.hrMax || null
+      hrMax: session.hrMax || null,
+      record: newRecord && !!prevGhost,
+      startedAt: session.startedAt,
+      track: session.track
     };
     const list = getHistory();
     list.unshift(item);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    // Les traces détaillées ne sont gardées que pour les 25 dernières séances
+    list.forEach((it, i) => { if (i >= 25 && it.track) delete it.track; });
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
+    catch (e) { list.forEach((it, i) => { if (i >= 5) delete it.track; }); localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
     renderHistory();
     resetSession();
-    switchTab('history', document.querySelectorAll('nav.tabs button')[2]);
+    switchTab('history', tabBtn('history'));
   }
 
   function renderHistory() {
@@ -1947,10 +2423,14 @@
     container.innerHTML = list.map(it => `
       <div class="history-item">
         <div>
-          <div class="history-title">${it.route}</div>
-          <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+${it.hrAvg ? ` • ❤ ${it.hrAvg} moy / ${it.hrMax} max` : ''}</div>
+          <div class="history-title">${it.workout ? '🏁 ' + escapeHTML(it.workout) + ' · ' : ''}${it.route}</div>
+          <div class="history-meta">${it.date} • <strong>${it.distKm} km</strong> • ${it.timeStr} • ${it.pace}/km • ${it.elev} m D+${it.hrAvg ? ` • ❤ ${it.hrAvg} moy / ${it.hrMax} max` : ''}${it.record ? ' • <strong style="color:var(--green)">🏆 nouveau record</strong>' : ''}</div>
         </div>
-        <button class="btn btn-sm btn-danger" style="flex:0;min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          ${it.track && it.track.length > 1 ? `<button class="btn btn-sm" style="min-width:auto;" onclick="exportSession(${it.id}, 'tcx')" title="Exporter pour Strava">TCX</button>
+          <button class="btn btn-sm" style="min-width:auto;" onclick="exportSession(${it.id}, 'fit')" title="Exporter pour Garmin / Strava">FIT</button>` : ''}
+          <button class="btn btn-sm btn-danger" style="min-width:auto;" onclick="deleteHistory(${it.id})">✕</button>
+        </div>
       </div>
     `).join('');
   }
@@ -1966,6 +2446,569 @@
     localStorage.removeItem(STORAGE_KEY);
     renderHistory();
   }
+
+  /* =========================================================
+     6b. FANTÔME : rejoue la meilleure séance sauvegardée sur le même parcours
+     Stockage : { cléParcours: { date, timeSec, distM, completed, pts: [[t, d], ...] } }
+     ========================================================= */
+  const GHOST_KEY = 'zwift_t900c_ghosts_v1';
+  const GHOST_ON_KEY = 'zwift_t900c_ghost_on';
+  function getGhosts() { try { return JSON.parse(localStorage.getItem(GHOST_KEY) || '{}'); } catch { return {}; } }
+  function routeKey(route) { return route ? (route.id || route.name) : null; }
+  function ghostEnabled() { return localStorage.getItem(GHOST_ON_KEY) !== '0'; }
+  function setGhostEnabled(on) { localStorage.setItem(GHOST_ON_KEY, on ? '1' : '0'); renderGhostBar(); }
+  function currentGhost() {
+    if (!ghostEnabled() || !state.route) return null;
+    return getGhosts()[routeKey(state.route)] || null;
+  }
+
+  function ghostIsBetter(n, o) {
+    if (!o) return true;
+    if (n.completed !== o.completed) return n.completed;
+    return n.completed ? n.timeSec < o.timeSec : n.distM > o.distM;
+  }
+
+  // Appelé à la sauvegarde d'une séance : garde la meilleure par parcours
+  function maybeSaveGhost() {
+    if (!state.route || state.distanceM < 200 || session.track.length < 3) return false;
+    const key = routeKey(state.route);
+    const completed = state.distanceM >= state.route.totalM - 1;
+    const pts = [];
+    let lastT = -99;
+    for (const p of session.track) { if (p[0] - lastT >= 5) { pts.push([p[0], p[1]]); lastT = p[0]; } }
+    pts.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10]);
+    const n = { date: new Date().toLocaleDateString('fr-FR'), timeSec: Math.round(state.elapsedSec), distM: Math.round(state.distanceM), completed, pts };
+    const all = getGhosts();
+    if (!ghostIsBetter(n, all[key])) return false;
+    all[key] = n;
+    try { localStorage.setItem(GHOST_KEY, JSON.stringify(all)); } catch (e) { return false; }
+    return true;
+  }
+
+  // Distance du fantôme au temps t (s)
+  function ghostDistAt(g, t) {
+    const pts = g.pts;
+    if (t <= pts[0][0]) return pts[0][1] * (pts[0][0] > 0 ? t / pts[0][0] : 1);
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i][0] >= t) {
+        const a = pts[i - 1], b = pts[i];
+        return a[1] + (b[1] - a[1]) * ((t - a[0]) / Math.max(0.001, b[0] - a[0]));
+      }
+    }
+    return pts[pts.length - 1][1];
+  }
+  // Temps auquel le fantôme est passé à la distance d (null s'il n'y est jamais allé)
+  function ghostTimeAt(g, d) {
+    const pts = g.pts;
+    if (d > pts[pts.length - 1][1]) return null;
+    if (d <= pts[0][1]) return pts[0][1] > 0 ? pts[0][0] * d / pts[0][1] : 0;
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i][1] >= d) {
+        const a = pts[i - 1], b = pts[i];
+        return a[0] + (b[0] - a[0]) * ((d - a[1]) / Math.max(0.001, b[1] - a[1]));
+      }
+    }
+    return null;
+  }
+  // Écart : mètres (positif = je suis devant) et secondes (positif = en avance)
+  function ghostGap() {
+    const g = currentGhost();
+    if (!g) return null;
+    const gd = ghostDistAt(g, state.elapsedSec);
+    const tg = ghostTimeAt(g, state.distanceM);
+    return { g, ghostDist: gd, meters: state.distanceM - gd, seconds: tg === null ? null : tg - state.elapsedSec };
+  }
+
+  function fmtGap(sec) {
+    const s = Math.round(Math.abs(sec));
+    return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` : `${s} s`;
+  }
+
+  function renderGhostBar() {
+    const el = document.getElementById('ghostBar');
+    const all = getGhosts();
+    const g = state.route ? all[routeKey(state.route)] : null;
+    const toggle = `<label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" ${ghostEnabled() ? 'checked' : ''} onchange="setGhostEnabled(this.checked)" style="accent-color:var(--accent);" />👻 Fantôme</label>`;
+    if (!g) { el.innerHTML = `${toggle}<span>Pas encore de record sur ce parcours</span>`; return; }
+    const rec = g.completed ? `record ${formatTime(g.timeSec)} (${g.date})` : `meilleur : ${(g.distM / 1000).toFixed(2)} km en ${formatTime(g.timeSec)} (${g.date})`;
+    el.innerHTML = `${toggle}<span id="ghostGapText">${rec}</span>`;
+  }
+
+  function updateGhostGapText() {
+    const el = document.getElementById('ghostGapText');
+    if (!el) return;
+    const gap = ghostGap();
+    if (!gap || (!state.running && state.distanceM < 1)) { if (el.dataset.live) { el.dataset.live = ''; renderGhostBar(); } return; }
+    el.dataset.live = '1';
+    if (gap.seconds === null) {
+      el.innerHTML = `<strong style="color:var(--green)">Au-delà du record !</strong>`;
+    } else if (state.distanceM <= 20) {
+      el.textContent = 'Départ : le fantôme court avec vous…';
+    } else {
+      const ahead = gap.seconds >= 0;
+      el.innerHTML = `<strong style="color:${ahead ? 'var(--green)' : 'var(--red)'}">${ahead ? '−' : '+'}${fmtGap(gap.seconds)}</strong> ${ahead ? "d'avance" : 'de retard'} · ${Math.abs(Math.round(gap.meters))} m`;
+    }
+  }
+
+  function drawGhost(ctx, W, runnerX, roadY, gradeRad) {
+    const gap = ghostGap();
+    if (!gap || (!state.running && state.distanceM < 1)) return;
+    const dx = (gap.ghostDist - state.distanceM) * 3; // 3 px par mètre
+    const x = runnerX + dx;
+    ctx.save();
+    if (x < 14 || x > W - 14) {
+      // Hors de l'écran : flèche + écart
+      const right = x > W - 14;
+      const ax = right ? W - 16 : 16;
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(ax + (right ? 10 : -10), roadY - 30);
+      ctx.lineTo(ax, roadY - 38); ctx.lineTo(ax, roadY - 22); ctx.closePath(); ctx.fill();
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = right ? 'right' : 'left';
+      ctx.fillText(`👻 ${Math.abs(Math.round(gap.meters))} m`, right ? ax - 4 : ax + 4, roadY - 44);
+      ctx.restore();
+      return;
+    }
+    ctx.globalAlpha = 0.5;
+    ctx.filter = 'grayscale(1) brightness(1.7)';
+    const phase = state.runnerPhase + 1.3;
+    drawRunner(ctx, x, roadY + 2, phase, state.running ? Math.max(state.speedKmh, 7) : 0, gradeRad);
+    ctx.filter = 'none';
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('👻 record', x, roadY - 62);
+    ctx.restore();
+  }
+
+  /* =========================================================
+     6c. COACH VOCAL (Web Speech API, voix française)
+     ========================================================= */
+  const COACH_KEY = 'zwift_t900c_coach_v1';
+  const COACH_DEFAULT = { on: true, km: true, climbs: true, workout: true, ghost: true, hr: true };
+  const COACH_LABELS = { on: 'Coach vocal', km: 'Annonce à chaque km (temps, allure)', hr: 'Fréquence cardiaque dans les annonces', climbs: 'Côtes à venir sur le parcours', workout: 'Étapes des séances guidées', ghost: 'Écart avec le fantôme' };
+  function getCoachCfg() { try { return { ...COACH_DEFAULT, ...JSON.parse(localStorage.getItem(COACH_KEY) || '{}') }; } catch { return { ...COACH_DEFAULT }; } }
+  let coachCfg = getCoachCfg();
+  function setCoachOpt(k, v) { coachCfg[k] = v; localStorage.setItem(COACH_KEY, JSON.stringify(coachCfg)); if (k === 'on' && v) speak('Coach vocal activé.', true); }
+
+  let frVoice = null;
+  function pickVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices().filter(v => /^fr(-|_|$)/i.test(v.lang));
+    frVoice = vs.find(v => /fr-FR/i.test(v.lang) && /google/i.test(v.name)) || vs.find(v => /fr-FR/i.test(v.lang)) || vs[0] || null;
+  }
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener('voiceschanged', pickVoice); }
+
+  function speak(text, urgent = false, force = false) {
+    if ((!coachCfg.on && !force) || !('speechSynthesis' in window) || !text) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'fr-FR';
+    if (frVoice) u.voice = frVoice;
+    u.rate = 1.05;
+    if (urgent) speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
+  // Formats « parlés »
+  function sayDuration(sec) {
+    sec = Math.round(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const parts = [];
+    if (h) parts.push(`${h} heure${h > 1 ? 's' : ''}`);
+    if (m) parts.push(`${m} minute${m > 1 ? 's' : ''}`);
+    if (s && !h) parts.push(`${s} seconde${s > 1 ? 's' : ''}`);
+    return parts.join(' ') || '0 seconde';
+  }
+  function sayPace(secPerKm) {
+    secPerKm = Math.round(secPerKm);
+    const m = Math.floor(secPerKm / 60), s = secPerKm % 60;
+    return s ? `${m} minutes ${s}` : `${m} minutes`;
+  }
+  function sayAmount(s) { return s.type === 'dist' ? (s.value >= 1000 ? `${String(s.value / 1000).replace('.', ',')} kilomètre${s.value >= 2000 ? 's' : ''}` : `${s.value} mètres`) : sayDuration(s.value); }
+  const sayNum = n => String(Math.round(n * 10) / 10).replace('.', ',');
+
+  // Côtes du parcours : pente ≥ 3 % sur au moins 200 m
+  function computeClimbs(route) {
+    const segs = route.segments, out = [];
+    let cur = null;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const a = segs[i].distM, b = segs[i + 1].distM;
+      if (segs[i].grade >= 3) {
+        if (!cur) cur = { start: a, end: b, rise: 0, max: 0 };
+        cur.end = b; cur.rise += (b - a) * segs[i].grade / 100; cur.max = Math.max(cur.max, segs[i].grade);
+      } else if (cur) { out.push(cur); cur = null; }
+    }
+    if (cur) out.push(cur);
+    return out.filter(c => c.end - c.start >= 200).map(c => ({ ...c, avg: c.rise / (c.end - c.start) * 100, warned: false, topped: false }));
+  }
+
+  const coach = { climbs: [], climbsFor: null, countdownDone: -1 };
+
+  on('km', ({ km, splitSec }) => {
+    if (!coachCfg.km) return;
+    let t = `Kilomètre ${km}. ${sayDuration(state.elapsedSec)}. Dernier kilomètre en ${sayPace(splitSec)}.`;
+    const hr = currentHR();
+    if (coachCfg.hr && hr) t += ` Cardio ${hr}.`;
+    if (coachCfg.ghost) {
+      const g = ghostGap();
+      if (g && g.seconds !== null && Math.abs(g.seconds) >= 1) t += ` ${sayDuration(Math.abs(g.seconds))} ${g.seconds >= 0 ? "d'avance sur" : 'de retard sur'} votre record.`;
+    }
+    speak(t);
+  });
+
+  on('workoutStep', ({ step, next }) => {
+    if (!coachCfg.workout) return;
+    coach.countdownDone = -1;
+    let t;
+    if (step.kind === 'warm') t = `Échauffement, ${sayDuration(step.value)} à ${sayPace(step.pace)} au kilomètre.`;
+    else if (step.kind === 'cool') t = `Retour au calme, ${sayDuration(step.value)}. Bravo pour les efforts !`;
+    else if (step.kind === 'work') t = `Effort ${step.rep} sur ${step.reps} : ${sayAmount(step)} à ${sayPace(step.pace)} au kilomètre.`;
+    else t = `Récupération, ${sayAmount(step)}.`;
+    if (step.incline !== null && step.incline !== undefined) t += ` Pente ${sayNum(step.incline)} pour cent.`;
+    speak(t, true);
+  });
+  on('workoutDone', () => { if (coachCfg.workout) speak('Séance terminée. Bravo !', true); });
+  on('routeDone', () => speak(`Parcours terminé en ${sayDuration(state.elapsedSec)}. Bravo !`, true));
+
+  // Appelé ~6 fois par seconde : côtes à venir et compte à rebours des efforts
+  function coachTick() {
+    if (!coachCfg.on || !state.running) return;
+    if (state.route && coach.climbsFor !== state.route) { coach.climbs = computeClimbs(state.route); coach.climbsFor = state.route; }
+    if (coachCfg.climbs && workoutIncline() === null) {
+      const d = state.distanceM;
+      for (const c of coach.climbs) {
+        if (!c.warned && d >= c.start - 300 && d < c.start) {
+          c.warned = true;
+          const len = Math.round((c.end - c.start) / 50) * 50;
+          speak(`Côte dans ${Math.round((c.start - d) / 50) * 50} mètres : ${len >= 1000 ? sayNum(len / 1000) + ' kilomètre' : len + ' mètres'} à ${sayNum(c.avg)} pour cent de moyenne.`);
+        } else if (c.warned && !c.topped && d >= c.end) {
+          c.topped = true;
+          speak('Sommet ! Bien joué.');
+        }
+        if (!c.warned && d >= c.start) c.warned = true; // côte déjà commencée (reprise)
+      }
+    }
+    if (coachCfg.workout && workoutActive() && workout.idx >= 0) {
+      const p = workoutProgress();
+      if (p && p.step.kind === 'work' && coach.countdownDone !== workout.idx) {
+        if (p.step.type === 'time' && p.step.value >= 30 && p.remain <= 10) { coach.countdownDone = workout.idx; speak('Encore 10 secondes !'); }
+        if (p.step.type === 'dist' && p.step.value >= 300 && p.remain <= 100) { coach.countdownDone = workout.idx; speak('Encore 100 mètres !'); }
+      }
+    }
+  }
+  function resetCoach() { coach.climbsFor = null; coach.countdownDone = -1; }
+
+  function renderCoachSettings() {
+    const el = document.getElementById('coachSettings');
+    if (!('speechSynthesis' in window)) { el.innerHTML = '<p style="font-size:0.8rem;color:var(--muted);margin:0;">La synthèse vocale n’est pas disponible dans ce navigateur.</p>'; return; }
+    el.innerHTML = Object.keys(COACH_LABELS).map(k => `<div class="toggle-row"><span>${COACH_LABELS[k]}</span>
+      <input type="checkbox" ${coachCfg[k] ? 'checked' : ''} onchange="setCoachOpt('${k}', this.checked)" style="width:20px;height:20px;accent-color:var(--accent);" /></div>`).join('');
+  }
+  function testCoach() {
+    speak(`Kilomètre 3. 15 minutes 20 secondes. Dernier kilomètre en ${sayPace(300)}. Côte dans 300 mètres : 600 mètres à 5 pour cent de moyenne.`, true, true);
+  }
+
+  /* =========================================================
+     6d. EXPORT .TCX / .FIT (Strava, Garmin Connect…)
+     Trace : [temps (s), distance (m), FC, vitesse (km/h), pente (%), altitude (m)]
+     ========================================================= */
+  function exportBaseName(it) {
+    const d = new Date(it.startedAt || it.id);
+    const p = n => String(n).padStart(2, '0');
+    return `course-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+  function exportStats(it) {
+    const tr = it.track;
+    const last = tr[tr.length - 1];
+    const hrs = tr.map(p => p[2]).filter(Boolean);
+    let ascent = 0;
+    for (let i = 1; i < tr.length; i++) if (tr[i][5] != null && tr[i - 1][5] != null && tr[i][5] > tr[i - 1][5]) ascent += tr[i][5] - tr[i - 1][5];
+    return {
+      start: it.startedAt || it.id,
+      totalSec: last[0], distM: last[1],
+      maxSpeed: Math.max(...tr.map(p => p[3] || 0)) / 3.6,
+      hrAvg: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null,
+      hrMax: hrs.length ? Math.max(...hrs) : null,
+      ascent: Math.round(it.elev != null ? it.elev : ascent)
+    };
+  }
+
+  function buildTCX(it) {
+    const st = exportStats(it);
+    const iso = t => new Date(st.start + t * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const esc = t => String(t).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+    const pts = it.track.map(p => `          <Trackpoint>
+            <Time>${iso(p[0])}</Time>${p[5] != null ? `\n            <AltitudeMeters>${p[5].toFixed(1)}</AltitudeMeters>` : ''}
+            <DistanceMeters>${p[1].toFixed(1)}</DistanceMeters>${p[2] ? `\n            <HeartRateBpm><Value>${p[2]}</Value></HeartRateBpm>` : ''}
+            <Extensions><ns3:TPX><ns3:Speed>${((p[3] || 0) / 3.6).toFixed(3)}</ns3:Speed></ns3:TPX></Extensions>
+          </Trackpoint>`).join('\n');
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2 http://www.garmin.com/xmlschemas/TrainingCenterDatabasev2.xsd">
+  <Activities>
+    <Activity Sport="Running">
+      <Id>${iso(0)}</Id>
+      <Lap StartTime="${iso(0)}">
+        <TotalTimeSeconds>${st.totalSec.toFixed(1)}</TotalTimeSeconds>
+        <DistanceMeters>${st.distM.toFixed(1)}</DistanceMeters>
+        <MaximumSpeed>${st.maxSpeed.toFixed(3)}</MaximumSpeed>
+        <Calories>0</Calories>${st.hrAvg ? `
+        <AverageHeartRateBpm><Value>${st.hrAvg}</Value></AverageHeartRateBpm>
+        <MaximumHeartRateBpm><Value>${st.hrMax}</Value></MaximumHeartRateBpm>` : ''}
+        <Intensity>Active</Intensity>
+        <TriggerMethod>Manual</TriggerMethod>
+        <Track>
+${pts}
+        </Track>
+        <Notes>${esc(`Tapis Domyos T900C · ${it.workout ? it.workout + ' · ' : ''}${it.route}`)}</Notes>
+      </Lap>
+      <Notes>${esc(`Tapis Domyos T900C · ${it.route}`)}</Notes>
+      <Creator xsi:type="Device_t">
+        <Name>Zwift Perso T900C</Name>
+        <UnitId>0</UnitId>
+        <ProductID>0</ProductID>
+        <Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version>
+      </Creator>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>
+`;
+  }
+
+  // ----- Encodeur FIT minimal (activité course sur tapis) -----
+  const FIT_EPOCH = 631065600; // 31/12/1989 en secondes Unix
+  const FIT_CRC_TABLE = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+  function fitCrc(bytes, crc = 0) {
+    for (const b of bytes) {
+      let tmp = FIT_CRC_TABLE[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ FIT_CRC_TABLE[b & 0xF];
+      tmp = FIT_CRC_TABLE[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ FIT_CRC_TABLE[(b >> 4) & 0xF];
+    }
+    return crc;
+  }
+  // Types de base FIT : [code, taille, valeur invalide]
+  const FT = { enum: [0x00, 1, 0xFF], u8: [0x02, 1, 0xFF], s16: [0x83, 2, 0x7FFF], u16: [0x84, 2, 0xFFFF], u32: [0x86, 4, 0xFFFFFFFF], u32z: [0x8C, 4, 0] };
+
+  function buildFIT(it) {
+    const st = exportStats(it);
+    const ts0 = Math.round(st.start / 1000) - FIT_EPOCH;
+    const out = [];
+    const u = (v, n) => { for (let i = 0; i < n; i++) out.push((v >>> (8 * i)) & 0xFF); };
+    const defs = {};
+    let nextLocal = 0;
+    // msg(global, [[numéro de champ, type, valeur], ...]) : écrit la définition au premier usage
+    function msg(name, global, fields) {
+      const sig = name + ':' + fields.map(f => f[0]).join(',');
+      if (!(sig in defs)) {
+        defs[sig] = nextLocal++ & 0x0F;
+        out.push(0x40 | defs[sig], 0, 0); u(global, 2); out.push(fields.length);
+        for (const [num, t] of fields) out.push(num, FT[t][1], FT[t][0]);
+      }
+      out.push(defs[sig]);
+      for (const [, t, v] of fields) {
+        const ok = v !== null && v !== undefined && !Number.isNaN(v);
+        let val = ok ? Math.round(v) : FT[t][2];
+        if (t === 's16' && val < 0) val = 0x10000 + val;
+        u(val, FT[t][1]);
+      }
+    }
+    const tEnd = ts0 + Math.round(st.totalSec);
+    msg('file_id', 0, [[0, 'enum', 4], [1, 'u16', 255], [2, 'u16', 0], [3, 'u32z', 900], [4, 'u32', ts0]]);
+    msg('event', 21, [[253, 'u32', ts0], [0, 'enum', 0], [1, 'enum', 0]]); // timer start
+    for (const p of it.track) {
+      msg('record', 20, [[253, 'u32', ts0 + p[0]], [5, 'u32', p[1] * 100], [6, 'u16', (p[3] || 0) / 3.6 * 1000],
+        [3, 'u8', p[2] || null], [2, 'u16', p[5] != null ? (p[5] + 500) * 5 : null], [9, 's16', p[4] != null ? p[4] * 100 : null]]);
+    }
+    msg('event', 21, [[253, 'u32', tEnd], [0, 'enum', 0], [1, 'enum', 4]]); // timer stop_all
+    const common = [[2, 'u32', ts0], [7, 'u32', st.totalSec * 1000], [8, 'u32', st.totalSec * 1000], [9, 'u32', st.distM * 100]];
+    msg('lap', 19, [[253, 'u32', tEnd], ...common, [0, 'enum', 9], [1, 'enum', 1], [25, 'enum', 1], [39, 'enum', 1],
+      [15, 'u8', st.hrAvg], [16, 'u8', st.hrMax], [21, 'u16', st.ascent], [254, 'u16', 0]]);
+    msg('session', 18, [[253, 'u32', tEnd], ...common, [0, 'enum', 8], [1, 'enum', 1], [5, 'enum', 1], [6, 'enum', 1],
+      [25, 'u16', 0], [26, 'u16', 1], [16, 'u8', st.hrAvg], [17, 'u8', st.hrMax], [22, 'u16', st.ascent],
+      [14, 'u16', st.totalSec > 0 ? st.distM / st.totalSec * 1000 : null], [15, 'u16', st.maxSpeed * 1000], [254, 'u16', 0]]);
+    const tzOffset = -new Date(st.start).getTimezoneOffset() * 60;
+    msg('activity', 34, [[253, 'u32', tEnd], [0, 'u32', st.totalSec * 1000], [1, 'u16', 1], [2, 'enum', 0], [3, 'enum', 26], [4, 'enum', 1], [5, 'u32', tEnd + tzOffset]]);
+
+    const header = [14, 0x20];
+    const hu = (v, n) => { for (let i = 0; i < n; i++) header.push((v >>> (8 * i)) & 0xFF); };
+    hu(2132, 2); hu(out.length, 4); header.push(0x2E, 0x46, 0x49, 0x54); // ".FIT"
+    hu(fitCrc(header), 2);
+    const all = header.concat(out);
+    const crc = fitCrc(all);
+    all.push(crc & 0xFF, (crc >> 8) & 0xFF);
+    return new Uint8Array(all);
+  }
+
+  function downloadBlob(name, blob) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function exportSession(id, fmt) {
+    const it = getHistory().find(x => x.id === id);
+    if (!it || !it.track || it.track.length < 2) { alert('Pas de trace détaillée pour cette séance.'); return; }
+    if (fmt === 'fit') downloadBlob(exportBaseName(it) + '.fit', new Blob([buildFIT(it)], { type: 'application/vnd.ant.fit' }));
+    else downloadBlob(exportBaseName(it) + '.tcx', new Blob([buildTCX(it)], { type: 'application/vnd.garmin.tcx+xml' }));
+  }
+
+  /* =========================================================
+     6e. MESSAGES D'AMOUR affichés en grand sur le téléphone
+     (la console du tapis ne sait pas afficher de texte)
+     ========================================================= */
+  const LOVE_KEY = 'zwift_t900c_love_v1';
+  const LOVE_DEFAULT_MSGS = [
+    'Je suis tellement fier de toi ❤️',
+    'Tu es plus forte que tu ne le crois 💪',
+    'Chaque foulée compte. Je t’aime !',
+    'Tu es magnifique quand tu cours 😍',
+    'Allez mon amour, tu gères !',
+    'Respire, souris : tu es incroyable ✨',
+    'Encore un kilomètre de plus vers tes objectifs 🏅',
+    'Je t’aime plus que tout ❤️',
+    'Personne ne court comme toi !',
+    'Pense au câlin qui t’attend à l’arrivée 😘'
+  ];
+  const LOVE_DEFAULT = { on: true, km: true, everyMin: 0, speak: false, signature: '', msgs: LOVE_DEFAULT_MSGS };
+  function getLoveCfg() { try { return { ...LOVE_DEFAULT, ...JSON.parse(localStorage.getItem(LOVE_KEY) || '{}') }; } catch { return { ...LOVE_DEFAULT }; } }
+  let loveCfg = getLoveCfg();
+  const love = { bag: [], lastShownAt: -999, lastTimerSlot: 0, hideTimer: null };
+
+  function saveLoveCfg() {
+    const msgs = document.getElementById('loveMsgs').value.split('\n').map(t => t.trim()).filter(Boolean);
+    loveCfg = {
+      on: document.getElementById('loveOn').checked,
+      km: document.getElementById('loveKm').checked,
+      everyMin: parseInt(document.getElementById('loveEvery').value, 10) || 0,
+      speak: document.getElementById('loveSpeak').checked,
+      signature: document.getElementById('loveSig').value.trim(),
+      msgs: msgs.length ? msgs : LOVE_DEFAULT_MSGS
+    };
+    localStorage.setItem(LOVE_KEY, JSON.stringify(loveCfg));
+    love.bag = [];
+  }
+  function renderLoveSettings() {
+    document.getElementById('loveOn').checked = loveCfg.on;
+    document.getElementById('loveKm').checked = loveCfg.km;
+    document.getElementById('loveEvery').value = String(loveCfg.everyMin);
+    document.getElementById('loveSpeak').checked = loveCfg.speak;
+    document.getElementById('loveSig').value = loveCfg.signature;
+    document.getElementById('loveMsgs').value = loveCfg.msgs.join('\n');
+  }
+  function restoreLoveDefaults() {
+    document.getElementById('loveMsgs').value = LOVE_DEFAULT_MSGS.join('\n');
+    saveLoveCfg();
+  }
+
+  // Tirage sans répétition jusqu'à épuisement de la liste
+  function nextLoveMessage() {
+    if (!love.bag.length) {
+      love.bag = loveCfg.msgs.slice();
+      for (let i = love.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [love.bag[i], love.bag[j]] = [love.bag[j], love.bag[i]]; }
+    }
+    return love.bag.pop();
+  }
+
+  function showLoveMessage(text, sub) {
+    const ov = document.getElementById('loveOverlay');
+    document.getElementById('loveText').textContent = text;
+    document.getElementById('loveSub').textContent = sub || '';
+    document.getElementById('loveSigOut').textContent = loveCfg.signature ? '— ' + loveCfg.signature : '';
+    ov.classList.add('show');
+    love.lastShownAt = state.elapsedSec;
+    clearTimeout(love.hideTimer);
+    love.hideTimer = setTimeout(hideLoveMessage, 9000);
+    if (loveCfg.speak) speak(text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').trim(), false, true);
+  }
+  function hideLoveMessage() { document.getElementById('loveOverlay').classList.remove('show'); }
+  function previewLove() { saveLoveCfg(); showLoveMessage(nextLoveMessage(), 'Aperçu'); }
+
+  on('km', ({ km }) => {
+    if (!loveCfg.on || !loveCfg.km) return;
+    // Laisse le coach finir son annonce avant d'afficher
+    setTimeout(() => showLoveMessage(nextLoveMessage(), `${km} km ✓`), 1200);
+  });
+  on('routeDone', () => { if (loveCfg.on) showLoveMessage(nextLoveMessage(), 'Parcours terminé 🎉'); });
+  on('workoutDone', () => { if (loveCfg.on) showLoveMessage(nextLoveMessage(), 'Séance terminée 🎉'); });
+
+  function loveTick() {
+    if (!loveCfg.on || !loveCfg.everyMin || !state.running) return;
+    const slot = Math.floor(state.elapsedSec / (loveCfg.everyMin * 60));
+    if (slot > love.lastTimerSlot) {
+      love.lastTimerSlot = slot;
+      if (state.elapsedSec - love.lastShownAt > 60) showLoveMessage(nextLoveMessage(), formatTime(state.elapsedSec));
+    }
+  }
+  function resetLove() { love.lastTimerSlot = 0; love.lastShownAt = -999; }
+
+  /* =========================================================
+     6f. APPLICATION INSTALLABLE : service worker, installation,
+     écran toujours allumé (Screen Wake Lock), plein écran
+     ========================================================= */
+  const WAKE_KEY = 'zwift_t900c_wakelock';
+  const pwa = { deferredPrompt: null, wakeLock: null, wakePending: false };
+  const isStandalone = () => window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').then(() => renderAppSettings()).catch(e => logBLE(`Service worker non enregistré : ${e.message}`));
+    });
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pwa.deferredPrompt = e; renderAppSettings(); });
+  window.addEventListener('appinstalled', () => { pwa.deferredPrompt = null; renderAppSettings(); });
+
+  async function installApp() {
+    if (!pwa.deferredPrompt) { alert("Dans Chrome : menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil »)."); return; }
+    pwa.deferredPrompt.prompt();
+    try { await pwa.deferredPrompt.userChoice; } catch (e) {}
+    pwa.deferredPrompt = null;
+    renderAppSettings();
+  }
+
+  // Écran allumé pendant la course ou quand le tapis est connecté
+  function wakeWanted() { return localStorage.getItem(WAKE_KEY) !== '0' && (state.running || bleConnected); }
+  async function updateWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    const want = wakeWanted() && document.visibilityState === 'visible';
+    if (want && !pwa.wakeLock && !pwa.wakePending) {
+      pwa.wakePending = true;
+      try {
+        pwa.wakeLock = await navigator.wakeLock.request('screen');
+        pwa.wakeLock.addEventListener('release', () => { pwa.wakeLock = null; renderAppSettings(); });
+      } catch (e) { /* refusé (économie d'énergie…) : on réessaiera */ }
+      pwa.wakePending = false;
+      renderAppSettings();
+    } else if (!want && pwa.wakeLock) {
+      try { await pwa.wakeLock.release(); } catch (e) {}
+      pwa.wakeLock = null;
+      renderAppSettings();
+    }
+  }
+  document.addEventListener('visibilitychange', updateWakeLock);
+  function setWakeOpt(on) { localStorage.setItem(WAKE_KEY, on ? '1' : '0'); updateWakeLock(); }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }
+
+  function renderAppSettings() {
+    const el = document.getElementById('appSettings');
+    if (!el) return;
+    const installed = isStandalone();
+    const wakeOk = 'wakeLock' in navigator;
+    const swOk = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+    el.innerHTML = `
+      <div class="toggle-row"><span>${installed ? '✅ Application installée' : (pwa.deferredPrompt ? 'Installer sur l’écran d’accueil' : 'Installation : menu ⋮ → « Installer l’application »')}</span>
+        ${installed ? '' : `<button class="btn btn-sm btn-primary" style="flex:0;white-space:nowrap;min-width:auto;" onclick="installApp()">📲 Installer</button>`}</div>
+      <div class="toggle-row"><span>Garder l’écran allumé pendant la course${wakeOk ? (pwa.wakeLock ? ' <small style="color:var(--green)">(actif)</small>' : '') : ' <small>(non pris en charge)</small>'}</span>
+        <input type="checkbox" ${localStorage.getItem(WAKE_KEY) !== '0' ? 'checked' : ''} ${wakeOk ? '' : 'disabled'} onchange="setWakeOpt(this.checked)" style="width:20px;height:20px;accent-color:var(--accent);" /></div>
+      <div class="toggle-row"><span>Plein écran</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;min-width:auto;" onclick="toggleFullscreen()">⛶ ${document.fullscreenElement ? 'Quitter' : 'Activer'}</button></div>
+      <div class="toggle-row"><span>Hors ligne</span><span style="font-size:0.78rem;color:${swOk ? 'var(--green)' : 'var(--muted)'};">${swOk ? 'prêt (fonctionne sans réseau)' : 'disponible après le 2ᵉ chargement en https'}</span></div>`;
+  }
+  document.addEventListener('fullscreenchange', renderAppSettings);
 
   /* =========================================================
      7. RENDU VISUEL : MONDE + PETIT BONHOMME + PROFIL
@@ -2199,6 +3242,9 @@
 
     wCtx.restore();
 
+    // Fantôme (meilleure séance sur ce parcours), derrière le coureur
+    drawGhost(wCtx, W, runnerX, roadY + 6, gradeRad);
+
     // Petit bonhomme coureur
     drawRunner(wCtx, runnerX, roadY + 6, state.runnerPhase, state.speedKmh, gradeRad);
 
@@ -2266,6 +3312,14 @@
     pCtx.beginPath();
     pCtx.arc(curX, H * 0.5, 4.5, 0, Math.PI * 2);
     pCtx.fill();
+
+    const gap = (state.running || state.distanceM > 0) ? ghostGap() : null;
+    if (gap) {
+      pCtx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      pCtx.beginPath();
+      pCtx.arc(toX(gap.ghostDist), H * 0.5, 3.5, 0, Math.PI * 2);
+      pCtx.fill();
+    }
   }
 
   /* =========================================================
@@ -2291,22 +3345,37 @@
 
       const hrNow = currentHR();
       if (hrNow) { session.hrSum += hrNow * dt; session.hrTime += dt; session.hrMax = Math.max(session.hrMax, hrNow); }
+      recordTrackPoint(false);
+
+      // Passage d'un kilomètre
+      const kmNow = Math.floor(state.distanceM / 1000);
+      if (kmNow > session.lastKm) {
+        const splitSec = state.elapsedSec - session.lastKmTime;
+        session.lastKm = kmNow; session.lastKmTime = state.elapsedSec;
+        emit('km', { km: kmNow, splitSec });
+      }
 
       // Animation proportionnelle à la vitesse
       state.worldOffset += mps * dt * 26;
       state.runnerPhase += dt * (3.5 + state.speedKmh * 0.85);
 
-      // Pilotage auto inclinaison BLE
-      if (bleConnected && document.getElementById('autoInclineToggle').checked) {
-        sendIncline(state.currentGrade);
+      // Séance guidée : passage d'une étape à l'autre
+      workoutTick();
+
+      // Pilotage de l'inclinaison BLE (séance prioritaire, sinon parcours), par paliers de 0,5 %
+      if (bleConnected) {
+        const wInc = workoutIncline();
+        if (wInc !== null) sendInclineSmooth(wInc);
+        else if (document.getElementById('autoInclineToggle').checked) sendInclineSmooth(state.currentGrade);
       }
 
-      // Fin de parcours automatique
-      if (state.route && state.distanceM >= state.route.totalM) {
+      // Fin de parcours automatique (sauf pendant une séance guidée, qui continue sur du plat)
+      if (state.route && state.distanceM >= state.route.totalM && !workoutActive()) {
         state.distanceM = state.route.totalM;
         state.running = false;
         if (!bleConnected) state.speedKmh = 0;
         updateRunButton();
+        emit('routeDone', {});
         alert(`🎉 Bravo ! Parcours "${state.route.name}" terminé en ${formatTime(state.elapsedSec)} !`);
       }
     }
@@ -2316,10 +3385,15 @@
       uiAccum = 0;
       updateMetricsUI();
       updateLiveBar();
+      updateWorkoutProgressUI();
+      updateGhostGapText();
+      coachTick();
+      loveTick();
     }
     sampleAccum += dt;
     if (sampleAccum >= 1) {
       sampleAccum = 0;
+      updateWakeLock();
       liveSamples.push({ hr: currentHR(), spd: state.speedKmh });
       if (liveSamples.length > 180) liveSamples.shift();
       drawLiveSpark();
@@ -2333,6 +3407,7 @@
   /* =========================================================
      9. NAVIGATION & INIT
      ========================================================= */
+  function tabBtn(id) { return document.querySelector(`nav.tabs button[data-tab="${id}"]`); }
   function switchTab(id, btnEl) {
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
@@ -2340,6 +3415,7 @@
     if (btnEl) btnEl.classList.add('active');
     if (id === 'run') setTimeout(resizeCanvases, 30);
     if (id === 'history') renderHistory();
+    if (id === 'workouts') renderWorkoutLists();
   }
 
   // Initialisation
@@ -2351,6 +3427,12 @@
   document.getElementById('hrMaxInput').value = getHRMax();
   document.getElementById('paceInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyPaceInput(); });
   renderPacePresets();
+  fillInclineSelects();
+  resetWorkoutEditor();
+  renderWorkoutLists();
+  renderCoachSettings();
+  renderLoveSettings();
+  renderAppSettings();
   updatePaceLabel(state.simSpeedKmh);
   resizeCanvases();
   loadRoute(generateRoute(10, 'rolling'));
