@@ -864,6 +864,10 @@
   }
 
   async function toggleBLE(showAll = false) {
+    if (bleConnecting) {
+      logBLE('Connexion déjà en cours, patientez...');
+      return;
+    }
     if (bleConnected) {
       if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
       onBLEDisconnected();
@@ -893,8 +897,12 @@
       bleDevice = await navigator.bluetooth.requestDevice(options);
 
       bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
-      logBLE(`Connexion à ${bleDevice.name || '(appareil sans nom)'}...`);
-      bleServer = await bleDevice.gatt.connect();
+      bleConnecting = true;
+      setBLEButtonText('Connexion…');
+      logBLE(`Appareil choisi : ${bleDevice.name || '(sans nom)'} (id ${bleDevice.id}). Connexion GATT...`);
+      bleServer = await connectGattWithRetry(bleDevice, 3);
+      logBLE('GATT connecté. Recherche des services...');
+      setBLEButtonText('Services…');
 
       // 1) Protocole Domyos historique (UART Microchip), 2) sinon FTMS standard
       let uart = null;
@@ -907,7 +915,9 @@
         await bleNotifyChar.startNotifications();
         bleNotifyChar.addEventListener('characteristicvaluechanged', parseDomyosNotification);
 
+        logBLE('Service UART trouvé, notifications actives.');
         bleConnected = true;
+        bleConnecting = false;
         updateBLEUI();
         logBLE('Connecté (protocole Domyos UART) ! Envoi du handshake...');
         await sendDomyosHandshake();
@@ -941,14 +951,59 @@
         }
 
         bleConnected = true;
+        bleConnecting = false;
         updateBLEUI();
         logBLE('Connecté (protocole FTMS standard) !');
         if (ftmsControlChar) await writeFTMS([0x00]); // demande de contrôle
       }
 
     } catch (err) {
-      logBLE(`Erreur connexion BLE : ${err.message}`);
+      bleConnecting = false;
+      if (err && err.name === 'NotFoundError' && /cancel/i.test(err.message)) {
+        logBLE('Recherche annulée.');
+        updateBLEUI();
+        return;
+      }
+      logBLE(`Erreur connexion BLE (${err.name || 'Erreur'}) : ${err.message}`);
+      try { if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect(); } catch (e) {}
+      updateBLEUI();
+      alert(`Connexion au tapis impossible :\n${err.message}\n\nAstuces : fermez nRF Connect et l'appli Domyos, éteignez/rallumez le Bluetooth du téléphone, puis réessayez. Détails dans l'onglet Debug.`);
     }
+  }
+
+  let bleConnecting = false;
+
+  function setBLEButtonText(t) {
+    const txt = document.getElementById('bleBtnText');
+    if (txt) txt.textContent = t;
+  }
+
+  function withTimeout(promise, ms, label) {
+    return Promise.race([
+      promise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} : pas de réponse après ${ms / 1000} s`)), ms))
+    ]);
+  }
+
+  // Android met parfois plusieurs essais à établir la liaison GATT
+  async function connectGattWithRetry(device, attempts) {
+    let lastErr = null;
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        logBLE(`Tentative de connexion ${i}/${attempts}...`);
+        setBLEButtonText(`Connexion ${i}/${attempts}…`);
+        const server = await withTimeout(device.gatt.connect(), 12000, 'Connexion GATT');
+        await new Promise(r => setTimeout(r, 600)); // laisse Android finir la découverte
+        if (!device.gatt.connected) throw new Error('liaison perdue juste après la connexion');
+        return server;
+      } catch (e) {
+        lastErr = e;
+        logBLE(`Échec tentative ${i} : ${e.message}`);
+        try { device.gatt.disconnect(); } catch (_) {}
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    }
+    throw lastErr || new Error('connexion impossible');
   }
 
   async function logAvailableServices() {
@@ -1011,6 +1066,7 @@
   }
 
   function onBLEDisconnected() {
+    if (bleConnecting) { logBLE('Déconnexion pendant la tentative de connexion.'); return; }
     bleConnected = false;
     bleProtocol = null;
     ftmsControlChar = null;
