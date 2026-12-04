@@ -719,6 +719,11 @@
     </div>
 
     <div class="card">
+      <h3><span>🔊 Coach vocal</span><button class="btn btn-sm" style="flex:0;white-space:nowrap;" onclick="testCoach()">▶ Tester</button></h3>
+      <div id="coachSettings"></div>
+    </div>
+
+    <div class="card">
       <h3>Options Protocole Domyos T900C</h3>
       <div class="toggle-row">
         <span>Pilotage auto de l'inclinaison selon le parcours</span>
@@ -1564,7 +1569,7 @@
   // Historique court pour la mini-courbe de la barre (1 point / s, 3 min)
   const liveSamples = [];
   // track : un point toutes les 2 s [temps (s), distance (m), FC, vitesse (km/h), pente (%)]
-  const session = { hrSum: 0, hrTime: 0, hrMax: 0, track: [], startedAt: null };
+  const session = { hrSum: 0, hrTime: 0, hrMax: 0, track: [], startedAt: null, lastKm: 0, lastKmTime: 0 };
   function recordTrackPoint(force) {
     const last = session.track[session.track.length - 1];
     if (!force && last && state.elapsedSec - last[0] < 2) return;
@@ -1877,6 +1882,7 @@
 
   function toggleRun() {
     state.running = !state.running;
+    if (state.running && typeof speak === 'function') speak(state.elapsedSec > 0 ? 'On repart !' : "C'est parti !", true);
     if (bleConnected && bleProtocol === 'domyos') {
       if (state.running) startDomyosTape(); else stopDomyosTape();
     }
@@ -1971,7 +1977,8 @@
     state.elevGainM = 0;
     state.currentGrade = 0;
     session.hrSum = 0; session.hrTime = 0; session.hrMax = 0;
-    session.track = []; session.startedAt = null;
+    session.track = []; session.startedAt = null; session.lastKm = 0; session.lastKmTime = 0;
+    if (typeof resetCoach === 'function') resetCoach();
     if (typeof renderGhostBar === 'function') renderGhostBar();
     if (typeof workout !== 'undefined' && workout.def) { workout.idx = -1; workout.done = false; renderWorkoutPanel(); }
     updateRunButton();
@@ -2506,6 +2513,133 @@
   }
 
   /* =========================================================
+     6c. COACH VOCAL (Web Speech API, voix française)
+     ========================================================= */
+  const COACH_KEY = 'zwift_t900c_coach_v1';
+  const COACH_DEFAULT = { on: true, km: true, climbs: true, workout: true, ghost: true, hr: true };
+  const COACH_LABELS = { on: 'Coach vocal', km: 'Annonce à chaque km (temps, allure)', hr: 'Fréquence cardiaque dans les annonces', climbs: 'Côtes à venir sur le parcours', workout: 'Étapes des séances guidées', ghost: 'Écart avec le fantôme' };
+  function getCoachCfg() { try { return { ...COACH_DEFAULT, ...JSON.parse(localStorage.getItem(COACH_KEY) || '{}') }; } catch { return { ...COACH_DEFAULT }; } }
+  let coachCfg = getCoachCfg();
+  function setCoachOpt(k, v) { coachCfg[k] = v; localStorage.setItem(COACH_KEY, JSON.stringify(coachCfg)); if (k === 'on' && v) speak('Coach vocal activé.', true); }
+
+  let frVoice = null;
+  function pickVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices().filter(v => /^fr(-|_|$)/i.test(v.lang));
+    frVoice = vs.find(v => /fr-FR/i.test(v.lang) && /google/i.test(v.name)) || vs.find(v => /fr-FR/i.test(v.lang)) || vs[0] || null;
+  }
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener('voiceschanged', pickVoice); }
+
+  function speak(text, urgent = false, force = false) {
+    if ((!coachCfg.on && !force) || !('speechSynthesis' in window) || !text) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'fr-FR';
+    if (frVoice) u.voice = frVoice;
+    u.rate = 1.05;
+    if (urgent) speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
+  // Formats « parlés »
+  function sayDuration(sec) {
+    sec = Math.round(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const parts = [];
+    if (h) parts.push(`${h} heure${h > 1 ? 's' : ''}`);
+    if (m) parts.push(`${m} minute${m > 1 ? 's' : ''}`);
+    if (s && !h) parts.push(`${s} seconde${s > 1 ? 's' : ''}`);
+    return parts.join(' ') || '0 seconde';
+  }
+  function sayPace(secPerKm) {
+    secPerKm = Math.round(secPerKm);
+    const m = Math.floor(secPerKm / 60), s = secPerKm % 60;
+    return s ? `${m} minutes ${s}` : `${m} minutes`;
+  }
+  function sayAmount(s) { return s.type === 'dist' ? (s.value >= 1000 ? `${String(s.value / 1000).replace('.', ',')} kilomètre${s.value >= 2000 ? 's' : ''}` : `${s.value} mètres`) : sayDuration(s.value); }
+  const sayNum = n => String(Math.round(n * 10) / 10).replace('.', ',');
+
+  // Côtes du parcours : pente ≥ 3 % sur au moins 200 m
+  function computeClimbs(route) {
+    const segs = route.segments, out = [];
+    let cur = null;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const a = segs[i].distM, b = segs[i + 1].distM;
+      if (segs[i].grade >= 3) {
+        if (!cur) cur = { start: a, end: b, rise: 0, max: 0 };
+        cur.end = b; cur.rise += (b - a) * segs[i].grade / 100; cur.max = Math.max(cur.max, segs[i].grade);
+      } else if (cur) { out.push(cur); cur = null; }
+    }
+    if (cur) out.push(cur);
+    return out.filter(c => c.end - c.start >= 200).map(c => ({ ...c, avg: c.rise / (c.end - c.start) * 100, warned: false, topped: false }));
+  }
+
+  const coach = { climbs: [], climbsFor: null, countdownDone: -1 };
+
+  on('km', ({ km, splitSec }) => {
+    if (!coachCfg.km) return;
+    let t = `Kilomètre ${km}. ${sayDuration(state.elapsedSec)}. Dernier kilomètre en ${sayPace(splitSec)}.`;
+    const hr = currentHR();
+    if (coachCfg.hr && hr) t += ` Cardio ${hr}.`;
+    if (coachCfg.ghost) {
+      const g = ghostGap();
+      if (g && g.seconds !== null && Math.abs(g.seconds) >= 1) t += ` ${sayDuration(Math.abs(g.seconds))} ${g.seconds >= 0 ? "d'avance sur" : 'de retard sur'} votre record.`;
+    }
+    speak(t);
+  });
+
+  on('workoutStep', ({ step, next }) => {
+    if (!coachCfg.workout) return;
+    coach.countdownDone = -1;
+    let t;
+    if (step.kind === 'warm') t = `Échauffement, ${sayDuration(step.value)} à ${sayPace(step.pace)} au kilomètre.`;
+    else if (step.kind === 'cool') t = `Retour au calme, ${sayDuration(step.value)}. Bravo pour les efforts !`;
+    else if (step.kind === 'work') t = `Effort ${step.rep} sur ${step.reps} : ${sayAmount(step)} à ${sayPace(step.pace)} au kilomètre.`;
+    else t = `Récupération, ${sayAmount(step)}.`;
+    if (step.incline !== null && step.incline !== undefined) t += ` Pente ${sayNum(step.incline)} pour cent.`;
+    speak(t, true);
+  });
+  on('workoutDone', () => { if (coachCfg.workout) speak('Séance terminée. Bravo !', true); });
+  on('routeDone', () => speak(`Parcours terminé en ${sayDuration(state.elapsedSec)}. Bravo !`, true));
+
+  // Appelé ~6 fois par seconde : côtes à venir et compte à rebours des efforts
+  function coachTick() {
+    if (!coachCfg.on || !state.running) return;
+    if (state.route && coach.climbsFor !== state.route) { coach.climbs = computeClimbs(state.route); coach.climbsFor = state.route; }
+    if (coachCfg.climbs && workoutIncline() === null) {
+      const d = state.distanceM;
+      for (const c of coach.climbs) {
+        if (!c.warned && d >= c.start - 300 && d < c.start) {
+          c.warned = true;
+          const len = Math.round((c.end - c.start) / 50) * 50;
+          speak(`Côte dans ${Math.round((c.start - d) / 50) * 50} mètres : ${len >= 1000 ? sayNum(len / 1000) + ' kilomètre' : len + ' mètres'} à ${sayNum(c.avg)} pour cent de moyenne.`);
+        } else if (c.warned && !c.topped && d >= c.end) {
+          c.topped = true;
+          speak('Sommet ! Bien joué.');
+        }
+        if (!c.warned && d >= c.start) c.warned = true; // côte déjà commencée (reprise)
+      }
+    }
+    if (coachCfg.workout && workoutActive() && workout.idx >= 0) {
+      const p = workoutProgress();
+      if (p && p.step.kind === 'work' && coach.countdownDone !== workout.idx) {
+        if (p.step.type === 'time' && p.step.value >= 30 && p.remain <= 10) { coach.countdownDone = workout.idx; speak('Encore 10 secondes !'); }
+        if (p.step.type === 'dist' && p.step.value >= 300 && p.remain <= 100) { coach.countdownDone = workout.idx; speak('Encore 100 mètres !'); }
+      }
+    }
+  }
+  function resetCoach() { coach.climbsFor = null; coach.countdownDone = -1; }
+
+  function renderCoachSettings() {
+    const el = document.getElementById('coachSettings');
+    if (!('speechSynthesis' in window)) { el.innerHTML = '<p style="font-size:0.8rem;color:var(--muted);margin:0;">La synthèse vocale n’est pas disponible dans ce navigateur.</p>'; return; }
+    el.innerHTML = Object.keys(COACH_LABELS).map(k => `<div class="toggle-row"><span>${COACH_LABELS[k]}</span>
+      <input type="checkbox" ${coachCfg[k] ? 'checked' : ''} onchange="setCoachOpt('${k}', this.checked)" style="width:20px;height:20px;accent-color:var(--accent);" /></div>`).join('');
+  }
+  function testCoach() {
+    speak(`Kilomètre 3. 15 minutes 20 secondes. Dernier kilomètre en ${sayPace(300)}. Côte dans 300 mètres : 600 mètres à 5 pour cent de moyenne.`, true, true);
+  }
+
+  /* =========================================================
      7. RENDU VISUEL : MONDE + PETIT BONHOMME + PROFIL
      ========================================================= */
   const worldCanvas = document.getElementById('worldCanvas');
@@ -2842,6 +2976,14 @@
       if (hrNow) { session.hrSum += hrNow * dt; session.hrTime += dt; session.hrMax = Math.max(session.hrMax, hrNow); }
       recordTrackPoint(false);
 
+      // Passage d'un kilomètre
+      const kmNow = Math.floor(state.distanceM / 1000);
+      if (kmNow > session.lastKm) {
+        const splitSec = state.elapsedSec - session.lastKmTime;
+        session.lastKm = kmNow; session.lastKmTime = state.elapsedSec;
+        emit('km', { km: kmNow, splitSec });
+      }
+
       // Animation proportionnelle à la vitesse
       state.worldOffset += mps * dt * 26;
       state.runnerPhase += dt * (3.5 + state.speedKmh * 0.85);
@@ -2862,6 +3004,7 @@
         state.running = false;
         if (!bleConnected) state.speedKmh = 0;
         updateRunButton();
+        emit('routeDone', {});
         alert(`🎉 Bravo ! Parcours "${state.route.name}" terminé en ${formatTime(state.elapsedSec)} !`);
       }
     }
@@ -2873,6 +3016,7 @@
       updateLiveBar();
       updateWorkoutProgressUI();
       updateGhostGapText();
+      coachTick();
     }
     sampleAccum += dt;
     if (sampleAccum >= 1) {
@@ -2913,6 +3057,7 @@
   fillInclineSelects();
   resetWorkoutEditor();
   renderWorkoutLists();
+  renderCoachSettings();
   updatePaceLabel(state.simSpeedKmh);
   resizeCanvases();
   loadRoute(generateRoute(10, 'rolling'));
