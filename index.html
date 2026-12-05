@@ -414,6 +414,8 @@
     .outdoor-wrap:fullscreen .ov-hud span { font-size: 1.25rem; padding: 6px 12px; }
     .ov-note { position: absolute; left: 8px; right: 52px; bottom: 8px; font-size: 0.66rem; color: #e2e8f0; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 3; }
     .ov-fs { position: absolute; right: 8px; bottom: 8px; z-index: 4; background: rgba(2, 6, 23, 0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; width: 38px; height: 34px; font-size: 1.05rem; cursor: pointer; }
+    .ov-adj { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 4; display: flex; flex-direction: column; gap: 6px; }
+    .ov-adj button { background: rgba(2, 6, 23, 0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; width: 38px; height: 34px; font-size: 1rem; cursor: pointer; }
     .ov-modes .btn.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; color: var(--accent); }
     .ov-panel { margin-top: 10px; font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
     .ov-panel input[type="text"] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; font-size: 0.85rem; width: 100%; }
@@ -547,6 +549,11 @@
         <video id="localVideo" class="ov-layer" playsinline loop muted style="display:none;"></video>
         <div class="ov-hud" id="ovHud"></div>
         <div class="ov-note" id="ovNote"></div>
+        <div class="ov-adj" id="ovAdj" style="display:none;">
+          <button onclick="adjustVideoSpeed(-1)" title="La vidéo va trop vite">🐢</button>
+          <button onclick="adjustVideoSpeed(0)" title="Vitesse normale à mon allure actuelle">🎯</button>
+          <button onclick="adjustVideoSpeed(1)" title="La vidéo est trop lente">🐇</button>
+        </div>
         <button class="ov-fs" onclick="outdoorFullscreen()" title="Plein écran">⛶</button>
       </div>
       <canvas id="worldCanvas"></canvas>
@@ -691,13 +698,19 @@
 
       <div id="ovVideoOpts" style="display:none;">
         <div class="toggle-row">
-          <span>Vitesse du vidéaste (km/h)</span>
-          <input type="number" id="ovFilmed" min="3" max="25" step="0.5" style="width:90px;" onchange="saveOutdoorSetting('filmedKmh', Math.max(3, Math.min(25, +this.value || 10)))" />
+          <span>Vitesse à laquelle la vidéo a été filmée (km/h)</span>
+          <input type="number" id="ovFilmed" min="3" max="25" step="0.5" style="width:90px;" onchange="setFilmedKmh(+this.value || 10)" />
         </div>
         <div class="toggle-row">
           <span>Son de la vidéo</span>
           <input type="checkbox" id="ovSound" style="width:20px;height:20px;accent-color:var(--accent);" onchange="saveOutdoorSetting('sound', this.checked); applyVideoSound()" />
         </div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="btn btn-sm" onclick="adjustVideoSpeed(-1)">🐢 Elle va trop vite</button>
+          <button class="btn btn-sm" onclick="adjustVideoSpeed(0)">🎯 Caler sur mon allure</button>
+          <button class="btn btn-sm" onclick="adjustVideoSpeed(1)">🐇 Trop lente</button>
+        </div>
+        <small style="color:var(--muted);">Une vidéo filmée en vélo, en voiture ou par un coureur plus rapide défile trop vite : réglez-la une fois pendant la course, c'est mémorisé pour cette vidéo. La vitesse suit ensuite chaque changement de vitesse du tapis.</small>
       </div>
       <div class="ov-status" id="ovStatus"></div>
     </div>
@@ -3708,6 +3721,7 @@ ${pts}
   }
   async function loadYouTube(id, start) {
     outdoor.ytId = id;
+    document.getElementById('ovFilmed').value = filmedKmh();
     outdoorCfg.lastYt = id;
     rememberRouteOutdoor();
     document.getElementById('ovYtUrl').value = 'https://youtu.be/' + id;
@@ -3743,6 +3757,8 @@ ${pts}
     if (!file) return;
     if (outdoor.localUrl) URL.revokeObjectURL(outdoor.localUrl);
     outdoor.localUrl = URL.createObjectURL(file);
+    outdoor.localName = file.name;
+    document.getElementById('ovFilmed').value = filmedKmh();
     localVideo.src = outdoor.localUrl;
     applyVideoSound();
     setOutdoorStatus('🎬 ' + file.name + ' : elle démarre quand vous courez.');
@@ -3753,29 +3769,67 @@ ${pts}
     if (outdoor.yt && outdoor.ytReady) { if (on) outdoor.yt.unMute(); else outdoor.yt.mute(); }
   }
 
-  // Lecture / pause et vitesse de la vidéo calées sur le tapis
+  // Vitesse du vidéaste : mémorisée pour chaque vidéo (réglable avec 🐢 / 🐇 / 🎯)
+  function videoKey() {
+    if (outdoor.mode === 'yt' && outdoor.ytId) return 'yt:' + outdoor.ytId;
+    if (outdoor.mode === 'local' && outdoor.localName) return 'file:' + outdoor.localName;
+    return null;
+  }
+  function filmedKmh() {
+    const k = videoKey();
+    return (k && outdoorCfg.filmed && outdoorCfg.filmed[k]) || outdoorCfg.filmedKmh || 10;
+  }
+  function setFilmedKmh(v) {
+    v = Math.round(Math.max(2, Math.min(30, v)) * 10) / 10;
+    const k = videoKey();
+    if (k) { outdoorCfg.filmed = outdoorCfg.filmed || {}; outdoorCfg.filmed[k] = v; }
+    else outdoorCfg.filmedKmh = v;
+    saveOutdoorCfg();
+    document.getElementById('ovFilmed').value = v;
+    syncOutdoorVideo();
+  }
+  // 🐢 la vidéo va trop vite → on la ralentit de 10 % ; 🐇 l'inverse ; 🎯 lecture normale (×1) à l'allure actuelle
+  function adjustVideoSpeed(dir) {
+    if (dir === 0) {
+      if (state.speedKmh < 2) { setOutdoorStatus('Lancez le tapis puis appuyez sur 🎯 : la vidéo sera en vitesse normale à votre allure du moment.'); return; }
+      setFilmedKmh(state.speedKmh);
+    } else setFilmedKmh(filmedKmh() * (dir < 0 ? 1.1 : 1 / 1.1));
+  }
+
+  // Lecture / pause et vitesse de la vidéo calées sur la vitesse réelle du tapis
   function syncOutdoorVideo() {
     const moving = state.running && state.speedKmh > 0.3;
-    const filmed = outdoorCfg.filmedKmh || 10;
+    const filmed = filmedKmh();
     const ratio = state.speedKmh / filmed;
     const note = document.getElementById('ovNote');
+    const info = r => `Vidéo ×${r.toFixed(2)} : vous ${state.speedKmh.toFixed(1)} km/h, vidéo filmée à ${filmed.toFixed(1)} km/h`;
     if (outdoor.mode === 'local' && outdoor.localUrl) {
       const r = Math.max(0.25, Math.min(4, ratio || 1));
       if (moving) {
-        if (Math.abs(localVideo.playbackRate - r) > 0.02) localVideo.playbackRate = r;
+        if (Math.abs(localVideo.playbackRate - r) > 0.01) localVideo.playbackRate = r;
         if (localVideo.paused) localVideo.play().catch(() => {});
       } else if (!localVideo.paused) localVideo.pause();
-      note.textContent = moving ? `Vidéo ×${r.toFixed(2)} (vous ${state.speedKmh.toFixed(1)} / vidéaste ${filmed} km/h)` : 'En pause : la vidéo repart avec le tapis';
+      note.textContent = moving ? info(r) : 'En pause : la vidéo repart avec le tapis';
     } else if (outdoor.mode === 'yt' && outdoor.ytReady && outdoor.yt.getPlayerState) {
       const p = outdoor.yt, st = p.getPlayerState();
+      const now = performance.now();
       let r = p.getPlaybackRate ? p.getPlaybackRate() : 1;
+      // Vitesse fine (pas de 0,05) si le lecteur l'accepte, sinon le palier YouTube le plus proche
+      const rates = (p.getAvailablePlaybackRates && p.getAvailablePlaybackRates()) || [1];
+      if (outdoor.ytFine === undefined && outdoor.ytAsked && now - outdoor.ytSetAt > 600 && st === 1) {
+        outdoor.ytFine = Math.abs(r - outdoor.ytAsked) < 0.01;
+      }
       if (moving) {
-        const rates = (p.getAvailablePlaybackRates && p.getAvailablePlaybackRates()) || [1];
-        const want = rates.reduce((a, b) => Math.abs(b - ratio) < Math.abs(a - ratio) ? b : a, 1);
-        if (Math.abs(r - want) > 0.01) { p.setPlaybackRate(want); r = want; }
+        const fine = Math.max(0.25, Math.min(2, Math.round(ratio * 20) / 20));
+        const target = outdoor.ytFine === false ? rates.reduce((a, b) => Math.abs(b - ratio) < Math.abs(a - ratio) ? b : a, 1) : fine;
+        if (Math.abs(r - target) > 0.01 && now - (outdoor.ytSetAt || 0) > 700) {
+          p.setPlaybackRate(target);
+          if (outdoor.ytFine === undefined) outdoor.ytAsked = rates.some(x => Math.abs(x - target) < 0.001) ? null : target;
+          outdoor.ytSetAt = now;
+        }
         if (st !== 1 && st !== 3) p.playVideo();
-      } else if (st === 1) p.pauseVideo();
-      note.textContent = moving ? `Vidéo ×${r} (vous ${state.speedKmh.toFixed(1)} / vidéaste ${filmed} km/h)${ratio > 2.05 ? ' — YouTube plafonne à ×2' : ''}` : 'En pause : la vidéo repart avec le tapis';
+          } else if (st === 1) p.pauseVideo();
+      note.textContent = moving ? info(r) + (ratio > 2.05 ? ' — YouTube plafonne à ×2' : '') + (outdoor.ytFine === false ? ' (paliers YouTube de 0,25)' : '') : 'En pause : la vidéo repart avec le tapis';
     }
   }
 
@@ -3802,6 +3856,8 @@ ${pts}
     document.querySelectorAll('.ov-modes .btn').forEach(b => b.classList.toggle('on', b.dataset.ov === m));
     ['photos', 'yt', 'local'].forEach(x => { document.getElementById('ovPanel-' + x).style.display = x === m ? '' : 'none'; });
     document.getElementById('ovVideoOpts').style.display = (m === 'yt' || m === 'local') ? '' : 'none';
+    document.getElementById('ovFilmed').value = filmedKmh();
+    document.getElementById('ovAdj').style.display = (m === 'yt' || m === 'local') ? '' : 'none';
     document.getElementById('outdoorWrap').style.display = m === 'off' ? 'none' : '';
     worldCanvas.style.display = m === 'off' ? '' : 'none';
     realCanvas.style.display = m === 'photos' ? '' : 'none';
