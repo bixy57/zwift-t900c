@@ -857,7 +857,12 @@
       <div class="toggle-row"><span>À chaque kilomètre</span><input type="checkbox" id="loveKm" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
       <div class="toggle-row"><span>En plus, toutes les…</span>
         <select id="loveEvery" onchange="saveLoveCfg()" style="width:120px;"><option value="0">jamais</option><option value="3">3 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select></div>
-      <div class="toggle-row"><span>Lire aussi le message à voix haute</span><input type="checkbox" id="loveSpeak" onchange="saveLoveCfg()" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div class="toggle-row"><span>🔊 Lire aussi le message à voix haute<br><small style="color:var(--muted);">même si le coach vocal est coupé</small></span><input type="checkbox" id="loveSpeak" onchange="saveLoveCfg(); if (this.checked) previewLove();" style="width:20px;height:20px;accent-color:#db2777;" /></div>
+      <div style="font-size:0.74rem;color:var(--muted);line-height:1.45;padding:8px 0;border-bottom:1px solid var(--border);">
+        La voix sort là où le téléphone envoie le son : son haut-parleur, une enceinte ou des écouteurs Bluetooth.
+        <strong style="color:var(--text);">Haut-parleurs du T900C :</strong> ils ne reçoivent pas le son en Bluetooth (le Bluetooth du tapis ne sert qu'aux données).
+        Branchez le téléphone sur la console avec le câble jack 3,5 mm fourni avec le tapis, puis montez le volume « média » du téléphone.
+      </div>
       <div class="toggle-row"><span>Signature</span><input type="text" id="loveSig" onchange="saveLoveCfg()" placeholder="ex : Cédric" style="width:150px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:8px;" /></div>
       <label class="field" style="margin-top:8px;">Messages (un par ligne, tirés au hasard sans répétition)
         <textarea class="love-msgs" id="loveMsgs" onchange="saveLoveCfg()"></textarea>
@@ -2969,7 +2974,7 @@ ${pts}
     'Personne ne court comme toi !',
     'Pense au câlin qui t’attend à l’arrivée 😘'
   ];
-  const LOVE_DEFAULT = { on: true, km: true, everyMin: 0, speak: false, signature: '', msgs: LOVE_DEFAULT_MSGS };
+  const LOVE_DEFAULT = { on: true, km: true, everyMin: 0, speak: true, signature: '', msgs: LOVE_DEFAULT_MSGS };
   function getLoveCfg() { try { return { ...LOVE_DEFAULT, ...JSON.parse(localStorage.getItem(LOVE_KEY) || '{}') }; } catch { return { ...LOVE_DEFAULT }; } }
   let loveCfg = getLoveCfg();
   const love = { bag: [], lastShownAt: -999, lastTimerSlot: 0, hideTimer: null };
