@@ -32,3 +32,6 @@ prolonge pour tomber sur la distance officielle : un mètre sur le tapis fait un
 ## Sources
 
 IGN (BD TOPO, RGE ALTI, BD ORTHO, LiDAR HD), © contributeurs OpenStreetMap, relief Mapzen, photos de rue Panoramax, matières Poly Haven (CC0).
+
+Les parcours marqués `trace: true` dans `index.html` (groupe « Mes parcours ») ont leur tracé complet dans `parcours.json`,
+non recalé. Les GPX importés et ceux de Vélo Maison restent dans le navigateur (IndexedDB) : ne jamais en ajouter ici.
