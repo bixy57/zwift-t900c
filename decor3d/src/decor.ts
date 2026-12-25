@@ -90,6 +90,7 @@ export class Decor {
   private length = 1;
   private view = 0;
   private time = 'auto';
+  private holding = false;
   /** données de l'IGN et d'OpenStreetMap à l'écran */
   real = false;
 
@@ -117,7 +118,7 @@ export class Decor {
       if (old()) return;
       if (!profile && dem) { profile = read(dem, pts); if (profile) this.hooks.onProfile(c.key, profile); }
       // premières rues : attendues un peu, sinon elles se posent en courant
-      await Promise.race([stream.ready, new Promise((r) => setTimeout(r, 9000))]);
+      await Promise.race([stream.ready, new Promise((r) => setTimeout(r, 20000))]);
       if (old()) return;
     } else this.hooks.onStatus('Construction du décor…');
     if (profile) lift(pts, profile);
@@ -126,6 +127,7 @@ export class Decor {
     this.length = route.lengthM;
     this.world.d = 0;
     const s = this.stream;
+    this.hold(!!s && covered(pts[0].lat, pts[0].lon) && s.state === 'loading');
     this.world.build(route, false, s && { dem: s.dem ?? dem, chunks: s.chunks });
     this.real = !!s?.chunks.length;
     if (s) s.onChunk = (x) => { this.world.addReal(x); this.real = true; this.hooks.onStatus(''); };
@@ -142,8 +144,14 @@ export class Decor {
     const wrap = (d: number) => (d > this.length ? d % this.length : Math.max(0, d)); // une séance peut durer plus que le parcours
     this.world.d = wrap(distanceM);
     this.world.speedMs = speedMs;
-    if (this.stream) this.stream.d = this.world.d;
+    if (this.stream) { this.stream.d = this.world.d; if (this.holding && this.stream.state !== 'loading') this.hold(false); }
     this.world.otherStates = ghost ? [{ id: 'fantome', name: 'Record', d: wrap(ghost.d), speed: ghost.speedMs * 3.6, lane: -0.3, kit: { base: '#7dd3fc', stripe: '#ffffff' } }] : [];
+  }
+
+  /** Paysage inventé caché tant que les vraies rues peuvent encore arriver ; il revient là où elles ont manqué. */
+  private hold(on: boolean) {
+    this.holding = on;
+    Object.assign(this.world, { waiting: on, nearKey: NaN });
   }
 
   nextView() { this.view = (this.view + 1) % VIEWS.length; return this.setView(VIEWS[this.view]); }

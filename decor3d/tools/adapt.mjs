@@ -12,6 +12,8 @@ export const ADAPT = {
     ["cm === 'side' ? off(0.6, myLane + 4.2, 1.25)", "cm === 'side' ? off(0.6, myLane - 4.2, 1.25)"],
     // tache d'ombre sous les pieds, sans vélo
     ['.scale(0.36, 1, 1.7)', '.scale(0.6, 1, 0.75)'],
+    // tant que les vraies rues arrivent, pas de fermes ni de sapins inventés : au centre de Metz, ils trompent plus qu'ils n'aident
+    ['t.m.visible = Math.hypot(', 't.m.visible = !(this as { waiting?: boolean }).waiting && Math.hypot('],
     // les deux applis partagent la même adresse, donc la même mémoire : chacune garde ses réglages
     ["localStorage.getItem('gfxAuto')", "localStorage.getItem('zwift_t900c_gfx')"],
     ["localStorage.setItem('gfxAuto'", "localStorage.setItem('zwift_t900c_gfx'"],
