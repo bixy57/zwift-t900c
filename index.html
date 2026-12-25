@@ -412,8 +412,11 @@
     .ov-hud { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 3; }
     .ov-hud span { background: rgba(2, 6, 23, 0.62); color: #fff; border-radius: 8px; padding: 4px 8px; font-weight: 800; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
     .outdoor-wrap:fullscreen .ov-hud span { font-size: 1.25rem; padding: 6px 12px; }
-    .ov-note { position: absolute; left: 8px; right: 52px; bottom: 8px; font-size: 0.66rem; color: #e2e8f0; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 3; }
+    .ov-note { position: absolute; left: 8px; right: 98px; bottom: 8px; font-size: 0.66rem; color: #e2e8f0; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 3; }
     .ov-fs { position: absolute; right: 8px; bottom: 8px; z-index: 4; background: rgba(2, 6, 23, 0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; width: 38px; height: 34px; font-size: 1.05rem; cursor: pointer; }
+    .ov-cam { right: 54px; }
+    .ov-hud .big { font-size: 1.15rem; padding: 3px 10px; }
+    .outdoor-wrap:fullscreen .ov-hud .big { font-size: 2rem; }
     .ov-adj { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 4; display: flex; flex-direction: column; gap: 6px; }
     .ov-adj button { background: rgba(2, 6, 23, 0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; width: 38px; height: 34px; font-size: 1rem; cursor: pointer; }
     .ov-modes .btn.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; color: var(--accent); }
@@ -545,6 +548,7 @@
       </div>
       <div id="outdoorWrap" class="outdoor-wrap" style="display:none;">
         <canvas id="realCanvas"></canvas>
+        <canvas id="decorCanvas" style="display:none;"></canvas>
         <div id="ytBox" class="ov-layer" style="display:none;"><div id="ytHolder"></div></div>
         <video id="localVideo" class="ov-layer" playsinline loop muted style="display:none;"></video>
         <div class="ov-hud" id="ovHud"></div>
@@ -554,6 +558,7 @@
           <button onclick="adjustVideoSpeed(0)" title="Vitesse normale à mon allure actuelle">🎯</button>
           <button onclick="adjustVideoSpeed(1)" title="La vidéo est trop lente">🐇</button>
         </div>
+        <button class="ov-fs ov-cam" id="ovCam" onclick="nextDecorView()" title="Changer de vue" style="display:none;">🎥</button>
         <button class="ov-fs" onclick="outdoorFullscreen()" title="Plein écran">⛶</button>
       </div>
       <canvas id="worldCanvas"></canvas>
@@ -656,9 +661,35 @@
       <h3>🌳 Vue extérieure</h3>
       <div class="btn-row ov-modes">
         <button class="btn btn-sm" data-ov="off" onclick="setOutdoorMode('off')">🎮 Animation</button>
+        <button class="btn btn-sm" data-ov="3d" onclick="setOutdoorMode('3d')">🏙️ Décor 3D</button>
         <button class="btn btn-sm" data-ov="photos" onclick="setOutdoorMode('photos')">📷 Photos réelles</button>
         <button class="btn btn-sm" data-ov="yt" onclick="setOutdoorMode('yt')">▶️ YouTube</button>
         <button class="btn btn-sm" data-ov="local" onclick="setOutdoorMode('local')">📁 Ma vidéo</button>
+      </div>
+
+      <div class="ov-panel" id="ovPanel-3d" style="display:none;">
+        Les vraies rues du parcours en 3D, reprises de Vélo Maison : bâtiments, relief et photos aériennes de l'IGN, arbres et monuments. Un mètre couru sur le tapis fait un mètre dans le décor, et la pente envoyée au tapis est celle de la route affichée.
+        Les parcours générés ont un paysage inventé.
+        <div class="toggle-row" style="margin-top:6px;">
+          <span>Vue</span>
+          <select id="decorView" style="width:150px;" onchange="setDecorView(this.value)">
+            <option value="chase">Derrière le coureur</option>
+            <option value="bars">Yeux du coureur</option>
+            <option value="side">De côté</option>
+            <option value="drone">Drone</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <span>Lumière</span>
+          <select id="decorTime" style="width:150px;" onchange="setDecorTime(this.value)">
+            <option value="auto">Heure réelle</option>
+            <option value="morning">Matin</option>
+            <option value="day">Journée</option>
+            <option value="evening">Soir</option>
+            <option value="night">Nuit</option>
+          </select>
+        </div>
+        <small>Demande du réseau au premier passage (Wi-Fi conseillé). La qualité s'adapte seule au téléphone.</small>
       </div>
 
       <div class="ov-panel" id="ovPanel-photos" style="display:none;">
@@ -1273,14 +1304,15 @@
     if (!def) return;
     const token = ++routeLoadToken;
     const cached = getIGNCache()[id];
-    loadRoute(buildRouteFromProfile(def, cached || waypointProfile(def), !!cached));
+    const in3D = () => outdoor.mode === '3d' && decor.profiles[id];
+    loadRoute(in3D() ? decorRoute(def) : buildRouteFromProfile(def, cached || waypointProfile(def), !!cached));
     renderRouteLists();
     switchTab('run', tabBtn('run'));
     if (cached) return;
     try {
       const prof = await fetchIGNProfile(def);
       // On ne remplace le profil que si la course n'a pas démarré entre-temps
-      if (token === routeLoadToken && state.route && state.route.id === id && state.distanceM < 1 && !state.running) {
+      if (token === routeLoadToken && !in3D() && state.route && state.route.id === id && state.distanceM < 1 && !state.running) {
         loadRoute(buildRouteFromProfile(def, prof, true));
         logBLE(`Profil IGN détaillé chargé pour « ${def.name} ».`);
       }
@@ -1308,19 +1340,13 @@
     }
   }
 
+  // La pente du point i est celle du tronçon qui y arrive : à une distance donnée, c'est donc celle du prochain point.
   function getGradeAtDistance(distM) {
     if (!state.route || !state.route.segments.length) return { current: 0, next: 0 };
-    const segs = state.route.segments;
-    let idx = 0;
-    for (let i = 0; i < segs.length; i++) {
-      if (segs[i].distM <= distM) idx = i;
-      else break;
-    }
-    const nextIdx = Math.min(idx + 1, segs.length - 1);
-    return {
-      current: segs[idx].grade,
-      next: segs[nextIdx].grade
-    };
+    const segs = state.route.segments, last = segs.length - 1;
+    let idx = segs.findIndex(s => s.distM > distM);
+    if (idx < 0) idx = last;
+    return { current: segs[idx].grade, next: segs[Math.min(idx + 1, last)].grade };
   }
 
   /* =========================================================
@@ -2732,10 +2758,10 @@
     const segs = route.segments, out = [];
     let cur = null;
     for (let i = 0; i < segs.length - 1; i++) {
-      const a = segs[i].distM, b = segs[i + 1].distM;
-      if (segs[i].grade >= 3) {
+      const a = segs[i].distM, b = segs[i + 1].distM, g = segs[i + 1].grade;
+      if (g >= 3) {
         if (!cur) cur = { start: a, end: b, rise: 0, max: 0 };
-        cur.end = b; cur.rise += (b - a) * segs[i].grade / 100; cur.max = Math.max(cur.max, segs[i].grade);
+        cur.end = b; cur.rise += (b - a) * g / 100; cur.max = Math.max(cur.max, g);
       } else if (cur) { out.push(cur); cur = null; }
     }
     if (cur) out.push(cur);
@@ -3433,7 +3459,7 @@ ${pts}
   function getOutdoorCfg() {
     let c = {};
     try { c = JSON.parse(localStorage.getItem(OUTDOOR_KEY) || '{}'); } catch (e) {}
-    return Object.assign({ mode: 'off', spacing: 25, filmedKmh: 10, sound: false, lastYt: null, byRoute: {} }, c);
+    return Object.assign({ mode: 'off', spacing: 25, decorView: 'chase', decorTime: 'auto', filmedKmh: 10, sound: false, lastYt: null, byRoute: {} }, c);
   }
   const outdoorCfg = getOutdoorCfg();
   function saveOutdoorCfg() { try { localStorage.setItem(OUTDOOR_KEY, JSON.stringify(outdoorCfg)); } catch (e) {} }
@@ -3683,6 +3709,74 @@ ${pts}
     }
   }
 
+  /* ---------- Décor 3D (dossier decor3d, repris de Vélo Maison) ----------
+     Chargé seulement quand on choisit ce mode. Voir decor3d/LISEZMOI.md. */
+  const DECOR_VERSION = '18d3a21f37';
+  const decorCanvas = document.getElementById('decorCanvas');
+  const decor = { it: null, loading: null, paths: null, profiles: {} };
+
+  function decorKey() { return state.route ? routeKey() + '|' + Math.round(state.route.totalM) + (state.route.id ? '' : '|' + state.route.totalGainM) : ''; }
+
+  function openDecor() {
+    return decor.loading = decor.loading || (async () => {
+      const m = await import('./decor3d/dist/decor.js?v=' + DECOR_VERSION);
+      decor.paths = await fetch('./decor3d/dist/parcours.json?v=' + DECOR_VERSION).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+      decor.it = new m.Decor(decorCanvas, { onStatus: t => { if (outdoor.mode === '3d') setOutdoorStatus(t); updateDecorNote(); }, onProfile: useDecorProfile });
+      decor.it.setView(outdoorCfg.decorView);
+      decor.it.setTime(outdoorCfg.decorTime);
+    })().catch(e => { decor.loading = null; throw e; });
+  }
+
+  async function startDecor() {
+    try {
+      if (!decor.it) setOutdoorStatus('Chargement du décor 3D…');
+      await openDecor();
+      if (outdoor.mode !== '3d' || !state.route) return;
+      const r = state.route, path = r.path || (r.id && decor.paths[r.id]) || null;
+      // parcours Cuvry / Moselle : altitudes lues dans le relief du décor ; GPX et parcours générés : celles du parcours
+      const profile = r.id ? null : r.segments.map(s => [s.distM, s.elev]);
+      decor.it.show(true);
+      await decor.it.load({ key: decorKey(), name: r.name, totalM: r.totalM, path, profile });
+      updateDecorNote();
+    } catch (e) {
+      if (outdoor.mode === '3d') setOutdoorStatus('Décor 3D indisponible (' + e.message + '). Vérifiez le réseau, puis touchez à nouveau « Décor 3D ».');
+    }
+  }
+
+  // La pente envoyée au tapis devient celle de la route affichée, sauf si la course a déjà commencé
+  function useDecorProfile(key, profile) {
+    const id = key.split('|')[0], def = REAL_ROUTES.find(r => r.id === id);
+    if (!def) return;
+    decor.profiles[id] = profile;
+    if (outdoor.mode === '3d' && key === decorKey() && state.distanceM < 1 && !state.running) loadRoute(decorRoute(def));
+  }
+  function decorRoute(def) {
+    const r = buildRouteFromProfile(def, decor.profiles[def.id], true);
+    r.source = 'Profil IGN lu le long du tracé 3D';
+    return r;
+  }
+
+  function updateDecor() {
+    if (!decor.it) return;
+    const g = currentGhost();
+    let ghost = null;
+    if (g && state.elapsedSec > 0) {
+      const t = state.elapsedSec, d = ghostDistAt(g, t);
+      ghost = { d, speedMs: state.running ? Math.max(0, ghostDistAt(g, t + 2) - ghostDistAt(g, Math.max(0, t - 2))) / Math.min(4, t + 2) : 0 };
+    }
+    decor.it.update(state.distanceM, state.running ? state.speedKmh / 3.6 : 0, ghost);
+  }
+  function updateDecorNote() {
+    if (outdoor.mode === '3d') document.getElementById('ovNote').textContent = decor.it && decor.it.real ? '© IGN · © contributeurs OpenStreetMap' : '';
+  }
+  function setDecorView(v) {
+    if (decor.it) v = decor.it.setView(v);
+    document.getElementById('decorView').value = v;
+    saveOutdoorSetting('decorView', v);
+  }
+  function nextDecorView() { if (decor.it) setDecorView(decor.it.nextView()); }
+  function setDecorTime(t) { saveOutdoorSetting('decorTime', t); if (decor.it) decor.it.setTime(t); }
+
   /* ---------- Vidéos ---------- */
   // Vidéos vérifiées (déc. 2026) : course à pied filmée en courant, intégrables, vitesse de tournage donnée dans le titre par l'auteur.
   const VIDEO_CATALOG = [
@@ -3855,6 +3949,12 @@ ${pts}
     if (outdoor.mode === 'off') return;
     syncOutdoorVideo();
     const g = bleConnected ? state.treadmillIncline : state.currentGrade;
+    if (outdoor.mode === '3d') {
+      document.getElementById('ovHud').innerHTML =
+        `<span class="big">${formatPace(state.speedKmh)} /km</span><span>${state.speedKmh.toFixed(1)} km/h</span>` +
+        `<span>${(state.distanceM / 1000).toFixed(2)} km</span><span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
+      return;
+    }
     document.getElementById('ovHud').innerHTML =
       `<span>${state.speedKmh.toFixed(1)} km/h</span><span>${formatPace(state.speedKmh)} /km</span>` +
       `<span>${(state.distanceM / 1000).toFixed(2)} km</span><span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
@@ -3872,13 +3972,15 @@ ${pts}
     outdoorCfg.mode = m;
     rememberRouteOutdoor();
     document.querySelectorAll('.ov-modes .btn').forEach(b => b.classList.toggle('on', b.dataset.ov === m));
-    ['photos', 'yt', 'local'].forEach(x => { document.getElementById('ovPanel-' + x).style.display = x === m ? '' : 'none'; });
+    ['3d', 'photos', 'yt', 'local'].forEach(x => { document.getElementById('ovPanel-' + x).style.display = x === m ? '' : 'none'; });
     document.getElementById('ovVideoOpts').style.display = (m === 'yt' || m === 'local') ? '' : 'none';
     document.getElementById('ovFilmed').value = filmedKmh();
     document.getElementById('ovAdj').style.display = (m === 'yt' || m === 'local') ? '' : 'none';
     document.getElementById('outdoorWrap').style.display = m === 'off' ? 'none' : '';
     worldCanvas.style.display = m === 'off' ? '' : 'none';
     realCanvas.style.display = m === 'photos' ? '' : 'none';
+    decorCanvas.style.display = m === '3d' ? '' : 'none';
+    document.getElementById('ovCam').style.display = m === '3d' ? '' : 'none';
     document.getElementById('ytBox').style.display = m === 'yt' ? '' : 'none';
     localVideo.style.display = m === 'local' ? '' : 'none';
     document.getElementById('ovNote').textContent = '';
@@ -3886,6 +3988,7 @@ ${pts}
     if (m !== 'local') localVideo.pause();
     setOutdoorStatus('');
     if (m === 'photos') ensureRoutePath();
+    if (m === '3d') startDecor(); else if (decor.it) decor.it.show(false);
     if (m === 'yt') {
       const saved = outdoorCfg.byRoute[routeKey()];
       const id = (saved && saved.yt) || outdoor.ytId || outdoorCfg.lastYt;
@@ -3899,6 +4002,7 @@ ${pts}
   // Appelé à chaque chargement de parcours : on reprend le mode mémorisé pour ce parcours
   function onOutdoorRouteChange() {
     const key = routeKey();
+    if (outdoor.mode === '3d' && outdoorCfg.byRoute[key] && outdoorCfg.byRoute[key].mode === '3d') { startDecor(); return; }
     if (key === outdoor.pathKey) return;
     outdoor.path = null; outdoor.pathKey = null; outdoor.shown = null; outdoor.prev = null;
     resetPhotoFrames();
@@ -3906,6 +4010,7 @@ ${pts}
     if (saved && saved.mode && saved.mode !== outdoor.mode) setOutdoorMode(saved.mode);
     else if (saved && saved.mode === 'yt' && saved.yt && saved.yt !== outdoor.ytId) loadYouTube(saved.yt, 0);
     else if (outdoor.mode === 'photos') ensureRoutePath();
+    else if (outdoor.mode === '3d') startDecor();
   }
   function outdoorFullscreen() {
     const el = document.getElementById('outdoorWrap');
@@ -3919,6 +4024,8 @@ ${pts}
     document.getElementById('ovSpacing').value = String(outdoorCfg.spacing);
     document.getElementById('ovFilmed').value = outdoorCfg.filmedKmh;
     document.getElementById('ovSound').checked = !!outdoorCfg.sound;
+    document.getElementById('decorView').value = outdoorCfg.decorView;
+    document.getElementById('decorTime').value = outdoorCfg.decorTime;
     renderVideoCatalog();
     if (outdoorCfg.lastYt) document.getElementById('ovYtUrl').value = 'https://youtu.be/' + outdoorCfg.lastYt;
     setOutdoorMode(outdoorCfg.mode === 'local' ? 'off' : outdoorCfg.mode);
@@ -4003,6 +4110,7 @@ ${pts}
     }
 
     if (outdoor.mode === 'photos') drawOutdoorPhotos();
+    else if (outdoor.mode === '3d') updateDecor();
     else if (outdoor.mode === 'off') drawWorld();
     drawProfile();
     requestAnimationFrame(tick);
