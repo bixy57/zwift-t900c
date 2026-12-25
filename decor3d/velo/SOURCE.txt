@@ -1,0 +1,3 @@
+https://github.com/bixy57/V-lo-home
+commit dfcd00bafef5ade459107293ad0990fb66c43375
+Fichiers recopiés par tools/synchro.mjs : ne pas les modifier ici.

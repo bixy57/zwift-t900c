@@ -1,7 +1,7 @@
 /* Service worker : l'app fonctionne hors ligne une fois ouverte une première fois.
    Page : réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
    Icônes / manifeste : cache d'abord. Requêtes vers d'autres sites (IGN) : non interceptées. */
-const CACHE = 'zwift-t900c-v1';
+const CACHE = 'zwift-t900c-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -9,8 +9,9 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
+  // Vélo Maison partage la même adresse (bixy57.github.io) : on ne touche qu'à nos propres versions
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('zwift-t900c-v') && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
