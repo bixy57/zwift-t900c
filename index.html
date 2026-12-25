@@ -689,7 +689,15 @@
             <option value="night">Nuit</option>
           </select>
         </div>
-        <small>Demande du réseau au premier passage (Wi-Fi conseillé). La qualité s'adapte seule au téléphone.</small>
+        <div class="toggle-row">
+          <span>Qualité</span>
+          <select id="decorQuality" style="width:150px;" onchange="setDecorQuality(this.value)">
+            <option value="auto">Automatique</option>
+            <option value="high">Maximale</option>
+            <option value="light">Légère</option>
+          </select>
+        </div>
+        <small>Demande du réseau au premier passage (Wi-Fi conseillé). Les façades en relief et les pavés s'affichent sur ordinateur ; en automatique, la qualité baisse seule si l'image saccade.</small>
       </div>
 
       <div class="ov-panel" id="ovPanel-photos" style="display:none;">
@@ -3566,7 +3574,7 @@ ${pts}
   function getOutdoorCfg() {
     let c = {};
     try { c = JSON.parse(localStorage.getItem(OUTDOOR_KEY) || '{}'); } catch (e) {}
-    return Object.assign({ mode: 'off', spacing: 25, decorView: 'chase', decorTime: 'auto', filmedKmh: 10, sound: false, lastYt: null, byRoute: {} }, c);
+    return Object.assign({ mode: 'off', spacing: 25, decorView: 'chase', decorTime: 'auto', decorQuality: 'auto', filmedKmh: 10, sound: false, lastYt: null, byRoute: {} }, c);
   }
   const outdoorCfg = getOutdoorCfg();
   function saveOutdoorCfg() { try { localStorage.setItem(OUTDOOR_KEY, JSON.stringify(outdoorCfg)); } catch (e) {} }
@@ -3820,7 +3828,7 @@ ${pts}
 
   /* ---------- Décor 3D (dossier decor3d, repris de Vélo Maison) ----------
      Chargé seulement quand on choisit ce mode. Voir decor3d/LISEZMOI.md. */
-  const DECOR_VERSION = 'fa3a2e1e23';
+  const DECOR_VERSION = 'b280515aaf';
   const decorCanvas = document.getElementById('decorCanvas');
   const decor = { it: null, loading: null, paths: null, profiles: {} };
 
@@ -3841,6 +3849,7 @@ ${pts}
       decor.it = new m.Decor(decorCanvas, { onStatus: t => { if (outdoor.mode === '3d') setOutdoorStatus(t); updateDecorNote(); }, onProfile: useDecorProfile });
       decor.it.setView(outdoorCfg.decorView);
       decor.it.setTime(outdoorCfg.decorTime);
+      decor.it.setQuality(outdoorCfg.decorQuality);
     })().catch(e => { decor.loading = null; throw e; });
   }
 
@@ -3892,6 +3901,7 @@ ${pts}
     saveOutdoorSetting('decorView', v);
   }
   function nextDecorView() { if (decor.it) setDecorView(decor.it.nextView()); }
+  function setDecorQuality(q) { saveOutdoorSetting('decorQuality', q); if (decor.it && decor.it.setQuality(q) && outdoor.mode === '3d') startDecor(); }
   function setDecorTime(t) { saveOutdoorSetting('decorTime', t); if (decor.it) decor.it.setTime(t); }
 
   /* ---------- Vidéos ---------- */
@@ -4143,6 +4153,7 @@ ${pts}
     document.getElementById('ovSound').checked = !!outdoorCfg.sound;
     document.getElementById('decorView').value = outdoorCfg.decorView;
     document.getElementById('decorTime').value = outdoorCfg.decorTime;
+    document.getElementById('decorQuality').value = outdoorCfg.decorQuality;
     renderVideoCatalog();
     if (outdoorCfg.lastYt) document.getElementById('ovYtUrl').value = 'https://youtu.be/' + outdoorCfg.lastYt;
     setOutdoorMode(outdoorCfg.mode === 'local' ? 'off' : outdoorCfg.mode);
