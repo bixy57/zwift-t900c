@@ -39,11 +39,10 @@ function sendTick() {
   if (!link.canal || !link.live) return;
   const hr = currentHR(), z = hr ? hrZone(hr) : null, gap = ghostGap(), started = state.running || state.distanceM >= 1;
   const p = workoutActive() ? workoutProgress() : null;
-  const hidden = document.visibilityState !== 'visible'; // page cachée : Chrome suspend la course, le PC ne doit pas continuer seul
   link.canal.send('tick', {
-    from: me, run: state.running, hidden, done: !state.running && !!state.route && routePos() >= state.route.totalM - 1, ble: bleConnected,
+    from: me, run: state.running, done: !state.running && !!state.route && routePos() >= state.route.totalM - 1, ble: bleConnected,
     d: num(routePos(), 1), run_m: num(state.distanceM, 1), moved: state.moved, // position sur le parcours, distance courue
-    t: Math.floor(state.elapsedSec), v: state.running && !hidden ? num(state.speedKmh, 2) : 0,
+    t: Math.floor(state.elapsedSec), v: state.running ? num(state.speedKmh, 2) : 0,
     g: num(state.currentGrade, 1), climb: Math.round(state.elevGainM),
     hr: hr || null, zone: z && { n: z.z, label: z.label, color: z.color },
     ghost: started ? ghostNow() : null,
@@ -85,7 +84,7 @@ let resting = false;
 function saveBattery() {
   const want = link.live && localStorage.getItem(ECO_KEY) !== '0';
   if (want && decor.it) decor.it.show(false); // répété : changer de parcours relance la 3D
-  else if (resting && !want && decor.it) decor.it.show(true);
+  else if (resting && !want && decor.it && !document.hidden) decor.it.show(true);
   $('outdoorWrap').classList.toggle('sur-pc', want);
   resting = want;
 }

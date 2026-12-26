@@ -647,6 +647,10 @@
         <button class="btn btn-success" onclick="finishSession()">✓ Terminer & Sauver</button>
         <button class="btn btn-danger" onclick="resetSession()">↺ Reset</button>
       </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="miniBtn" class="btn" onclick="toggleMini()">📺 Continuer pendant Netflix</button>
+      </div>
+      <small id="miniNote" role="status" style="color:var(--muted);"></small>
 
       <div class="sim-controls">
         <div class="control-label">
@@ -970,6 +974,7 @@
   let bleConnected = false;
   let pollInterval = null;
   let lastSentIncline = -1;
+  let bleSpeedAt = 0; // dernière vitesse reçue du tapis
   let lastInclineSentAt = 0;
 
   /* =========================================================
@@ -1730,6 +1735,7 @@
   }
 
   function parseDomyosNotification(event) {
+    if (!bleConnected) return; // trame arrivée après la coupure
     const dv = event.target.value;
     let val = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice();
     logBLE(`RX ← ${toHex(val)}`);
@@ -1780,8 +1786,8 @@
 
     const kmh = val[7] / 10;
     if (kmh <= 25) {
-      state.speedKmh = kmh;
-      if (kmh > 0.2 && !state.running) { state.running = true; updateRunButton(); }
+      state.speedKmh = kmh; bleSpeedAt = Date.now();
+      if (kmh > 0.2 && !state.running && !routeOver()) { state.running = true; updateRunButton(); }
     }
     const rawInc = (val[2] << 8) | val[3];
     let inc = rawInc > 10000 ? (rawInc - 65512) / 10 : (rawInc - 1000) / 10;
@@ -1889,11 +1895,11 @@
   const liveSamples = [];
   // track : un point toutes les 2 s [temps (s), distance (m), FC, vitesse (km/h), pente (%), altitude du parcours (m)]
   const session = { hrSum: 0, hrTime: 0, hrMax: 0, track: [], startedAt: null, lastKm: 0, lastKmTime: 0 };
-  function recordTrackPoint(force) {
+  function recordTrackPoint(force, noHR) {
     const last = session.track[session.track.length - 1];
     if (!force && last && state.elapsedSec - last[0] < 2) return;
     if (session.startedAt === null) session.startedAt = Date.now() - state.elapsedSec * 1000;
-    session.track.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10, currentHR(),
+    session.track.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10, noHR ? null : currentHR(),
       Math.round(state.speedKmh * 10) / 10, Math.round((bleConnected ? state.treadmillIncline : state.currentGrade) * 10) / 10,
       trackElev()]);
   }
@@ -2135,6 +2141,7 @@
 
   // Treadmill Data (0x2ACD) : vitesse en 0,01 km/h, inclinaison en 0,1 %
   function parseFTMSTreadmillData(event) {
+    if (!bleConnected) return;
     const dv = event.target.value;
     const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
     logBLE(`RX ← ${toHex(bytes)}`);
@@ -2144,8 +2151,8 @@
     if (!(flags & 0x0001) && dv.byteLength >= i + 2) {
       const kmh = dv.getUint16(i, true) / 100;
       i += 2;
-      state.speedKmh = kmh;
-      if (kmh > 0.2 && !state.running) {
+      state.speedKmh = kmh; bleSpeedAt = Date.now();
+      if (kmh > 0.2 && !state.running && !routeOver()) {
         state.running = true;
         updateRunButton();
       }
@@ -2174,7 +2181,14 @@
 
   function onBLEDisconnected() {
     if (bleConnecting) { logBLE('Déconnexion pendant la tentative de connexion.'); return; }
+    const lost = bleConnected && state.running;
     bleConnected = false;
+    // Sans mesure du tapis, la course s'arrête au lieu d'avancer toute seule à la dernière vitesse
+    if (lost) {
+      state.running = false; state.speedKmh = 0;
+      updateRunButton();
+      speak('Liaison avec le tapis perdue. La course est en pause.', true);
+    }
     bleProtocol = null;
     ftmsControlChar = null;
     bleWriteChar = null;
@@ -2316,6 +2330,7 @@
     state.elevGainM = 0;
     state.currentGrade = 0;
     session.hrSum = 0; session.hrTime = 0; session.hrMax = 0;
+    gap.sec = 0;
     session.track = []; session.startedAt = null; session.lastKm = 0; session.lastKmTime = 0;
     if (typeof resetCoach === 'function') resetCoach();
     if (typeof resetLove === 'function') resetLove();
@@ -3746,58 +3761,132 @@ ${pts}
   let uiAccum = 0;
   let sampleAccum = 0;
 
-  function tick(ts) {
-    const dt = Math.min((ts - lastTs) / 1000, 0.2);
-    lastTs = ts;
+  // Au-delà, l'appli a été gelée : on ne sait pas encore ce qu'a fait le tapis (voir settleGap)
+  const LONG_GAP_S = 5;
 
-    if (state.running && state.speedKmh > 0.1) {
-      const mps = state.speedKmh / 3.6;
-      const dDist = mps * dt;
-      state.distanceM += dDist;
-      state.elapsedSec += dt;
-
-      if (state.currentGrade > 0) {
-        state.elevGainM += dDist * (state.currentGrade / 100);
-      }
-
-      const hrNow = currentHR();
-      if (hrNow) { session.hrSum += hrNow * dt; session.hrTime += dt; session.hrMax = Math.max(session.hrMax, hrNow); }
-      recordTrackPoint(false);
-
-      // Passage d'un kilomètre
-      const kmNow = Math.floor(state.distanceM / 1000);
-      if (kmNow > session.lastKm) {
-        const splitSec = state.elapsedSec - session.lastKmTime;
-        session.lastKm = kmNow; session.lastKmTime = state.elapsedSec;
-        emit('km', { km: kmNow, splitSec });
-      }
-
-      // Animation proportionnelle à la vitesse
-      state.worldOffset += mps * dt * 26;
-      state.runnerPhase += dt * (3.5 + state.speedKmh * 0.85);
-
-      // Séance guidée : passage d'une étape à l'autre
-      workoutTick();
-
-      // Pilotage de l'inclinaison BLE (séance prioritaire, sinon parcours), par paliers de 0,5 %
-      if (bleConnected) {
-        const wInc = workoutIncline();
-        if (wInc !== null) sendInclineSmooth(wInc);
-        else if (document.getElementById('autoInclineToggle').checked) sendInclineSmooth(state.currentGrade);
-      }
-
-      // Fin de parcours automatique (sauf pendant une séance guidée, qui continue sur du plat)
-      if (state.route && routePos() >= state.route.totalM && !workoutActive()) {
-        state.distanceM = state.route.totalM - state.skipM;
-        state.running = false;
-        if (!bleConnected) state.speedKmh = 0;
-        updateRunButton();
-        emit('routeDone', {});
-        alert(state.moved ? `🎉 Bravo ! Arrivée de "${state.route.name}" : ${fmtKm(state.distanceM, 2)} km courus en ${formatTime(state.elapsedSec)} !`
-          : `🎉 Bravo ! Parcours "${state.route.name}" terminé en ${formatTime(state.elapsedSec)} !`);
-      }
+  // Image par image quand l'appli est à l'écran ; sinon c'est le métronome qui fait avancer la course
+  function tick() {
+    raceStep();
+    if (!document.hidden) {
+      if (outdoor.flat) drawWorld(); else updateDecor();
+      drawProfile();
     }
+    requestAnimationFrame(tick);
+  }
 
+  // Un Worker garde son rythme en arrière-plan, là où requestAnimationFrame s'arrête
+  function startMetronome() {
+    const beat = () => { raceStep(); updateMini(); };
+    try {
+      new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 500)'], { type: 'text/javascript' }))).onmessage = beat;
+    } catch (e) { setInterval(beat, 500); }
+  }
+
+  function raceStep() {
+    const now = performance.now(), dt = (now - lastTs) / 1000;
+    if (dt <= 0) return;
+    lastTs = now;
+    if (dt > LONG_GAP_S) openGap(dt);
+    else if (gap.sec) gap.sec += dt; // rien n'est envoyé au tapis tant qu'il n'a pas redonné sa vitesse
+    else for (let left = dt; left > 0; left -= 0.5) advanceRace(Math.min(left, 0.5));
+    settleGap();
+    refreshUI(Math.min(dt, 1));
+  }
+
+  // Distance, temps, dénivelé et trace. catchUp : rattrapage après un gel, sans annonce
+  function moveRunner(dt, catchUp) {
+    const mps = state.speedKmh / 3.6;
+    const dDist = mps * dt;
+    state.distanceM += dDist;
+    state.elapsedSec += dt;
+    if (state.currentGrade > 0) state.elevGainM += dDist * (state.currentGrade / 100);
+
+    const hrNow = catchUp ? null : currentHR();
+    if (hrNow) { session.hrSum += hrNow * dt; session.hrTime += dt; session.hrMax = Math.max(session.hrMax, hrNow); }
+    recordTrackPoint(false, catchUp);
+
+    // Passage d'un kilomètre
+    const kmNow = Math.floor(state.distanceM / 1000);
+    if (kmNow > session.lastKm) {
+      const splitSec = state.elapsedSec - session.lastKmTime;
+      session.lastKm = kmNow; session.lastKmTime = state.elapsedSec;
+      if (!catchUp) emit('km', { km: kmNow, splitSec });
+    }
+  }
+
+  function advanceRace(dt) {
+    if (!state.running || state.speedKmh <= 0.1) return;
+    moveRunner(dt, false);
+
+    // Animation proportionnelle à la vitesse
+    state.worldOffset += state.speedKmh / 3.6 * dt * 26;
+    state.runnerPhase += dt * (3.5 + state.speedKmh * 0.85);
+
+    // Séance guidée : passage d'une étape à l'autre
+    workoutTick();
+
+    // Pilotage de l'inclinaison BLE (séance prioritaire, sinon parcours), par paliers de 0,5 %
+    if (bleConnected) {
+      const wInc = workoutIncline();
+      if (wInc !== null) sendInclineSmooth(wInc);
+      else if (document.getElementById('autoInclineToggle').checked) sendInclineSmooth(state.currentGrade);
+    }
+    checkArrival();
+  }
+
+  const routeOver = () => !!state.route && routePos() >= state.route.totalM && !workoutActive();
+
+  // Fin de parcours automatique (sauf pendant une séance guidée, qui continue sur du plat)
+  function checkArrival() {
+    if (!routeOver()) return;
+    state.distanceM = state.route.totalM - state.skipM;
+    state.running = false;
+    if (!bleConnected) state.speedKmh = 0;
+    updateRunButton();
+    emit('routeDone', {});
+    alertWhenVisible(state.moved ? `🎉 Bravo ! Arrivée de "${state.route.name}" : ${fmtKm(state.distanceM, 2)} km courus en ${formatTime(state.elapsedSec)} !`
+      : `🎉 Bravo ! Parcours "${state.route.name}" terminé en ${formatTime(state.elapsedSec)} !`);
+  }
+
+  // Une fenêtre alert() fige la page : jamais quand l'appli est cachée derrière une autre
+  function alertWhenVisible(text) {
+    if (!document.hidden) { alert(text); return; }
+    document.addEventListener('visibilitychange', () => setTimeout(() => alert(text), 300), { once: true });
+  }
+
+  /* ---------- Retour après un gel par Android ----------
+     Le tapis a continué à la dernière consigne. On n'ajoute la distance que s'il est resté relié
+     et tourne encore, à la plus petite des vitesses mesurées avant et après. */
+  const gap = { sec: 0, speed: 0, at: 0, ble: false };
+  function openGap(sec) {
+    if (!state.running || state.speedKmh <= 0.1) return;
+    stopSpeedRamp();
+    gap.sec += sec; gap.speed = state.speedKmh; gap.at = Date.now(); gap.ble = bleConnected;
+  }
+  function settleGap() {
+    if (!gap.sec) return;
+    const waited = Date.now() - gap.at;
+    if (gap.ble && bleConnected) {
+      // Les mesures reçues pendant la première seconde peuvent dater d'avant le gel
+      if (waited < 10000 && bleSpeedAt < gap.at + 1000) return;
+      if (bleSpeedAt < gap.at + 1000) gap.speed = 0;
+    }
+    const sec = gap.sec, kmh = gap.ble && !bleConnected ? 0 : Math.min(gap.speed, state.speedKmh);
+    gap.sec = 0;
+    if (kmh <= 0.2) { setMiniNote(`L’appli a été gelée ${formatTime(sec)} par Android. Distance non ajoutée : le tapis ne tournait plus ou n’était plus relié.`); return; }
+    const from = state.distanceM, real = state.speedKmh;
+    state.speedKmh = kmh;
+    for (let left = sec; left > 0 && !routeOver(); left--) {
+      state.currentGrade = getGradeAtDistance(routePos()).current;
+      moveRunner(Math.min(left, 1), true);
+    }
+    state.speedKmh = real;
+    if (state.route) skipCoachClimbs(routePos());
+    checkArrival();
+    setMiniNote(`L’appli a été gelée ${formatTime(sec)} par Android : ${fmtKm(state.distanceM - from, 2)} km ajoutés, à ${kmh.toFixed(1)} km/h. La pente n’a pas suivi pendant ce temps.`);
+  }
+
+  function refreshUI(dt) {
     uiAccum += dt;
     if (uiAccum >= 0.15) {
       uiAccum = 0;
@@ -3817,11 +3906,82 @@ ${pts}
       if (liveSamples.length > 180) liveSamples.shift();
       drawLiveSpark();
     }
-
-    if (outdoor.flat) drawWorld(); else updateDecor();
-    drawProfile();
-    requestAnimationFrame(tick);
   }
+
+  /* =========================================================
+     8b. MINI-FENÊTRE PAR-DESSUS UNE AUTRE APPLI (Netflix…)
+     Une vidéo muette, dessinée ici, en Picture-in-Picture. Android la laisse au premier plan :
+     sans elle, Chrome gèle la page au bout d'une minute. Muette exprès : du son couperait Netflix.
+     ========================================================= */
+  const mini = { video: null, canvas: null };
+  const miniOpen = () => !!mini.video && document.pictureInPictureElement === mini.video;
+  function setMiniNote(t) { document.getElementById('miniNote').textContent = t; }
+
+  async function toggleMini() {
+    if (miniOpen()) { document.exitPictureInPicture().catch(() => {}); return; }
+    if (!document.pictureInPictureEnabled) { setMiniNote('Mini-fenêtre indisponible dans ce navigateur. Utilisez l’écran partagé d’Android.'); return; }
+    try {
+      if (!mini.video) {
+        const c = mini.canvas = document.createElement('canvas');
+        c.width = 640; c.height = 360;
+        drawMini();
+        const v = document.createElement('video');
+        v.muted = true; v.playsInline = true;
+        v.srcObject = c.captureStream();
+        v.addEventListener('enterpictureinpicture', renderMini);
+        v.addEventListener('leavepictureinpicture', onMiniClosed);
+        v.addEventListener('pause', () => setTimeout(() => { if (miniOpen()) v.play().catch(() => {}); }, 300)); // bouton pause de la mini-fenêtre
+        mini.video = v;
+      }
+      const playing = mini.video.play();
+      drawMini(); // le flux n'envoie une image que si le dessin change
+      await playing;
+      await mini.video.requestPictureInPicture();
+      setMiniNote('Mini-fenêtre ouverte. Passez sur Netflix et laissez-la dans un coin : la course et la pente continuent.');
+    } catch (e) {
+      logBLE(`Mini-fenêtre refusée (${e.name}) : ${e.message}`);
+      setMiniNote('Android a refusé la mini-fenêtre. Autorisez « Picture-in-picture » (image dans l’image) pour Chrome dans les réglages d’Android, ou utilisez l’écran partagé.');
+    }
+    renderMini();
+  }
+  function renderMini() {
+    document.getElementById('miniBtn').textContent = miniOpen() ? '✕ Fermer la mini-fenêtre' : '📺 Continuer pendant Netflix';
+  }
+  function onMiniClosed() {
+    renderMini();
+    setMiniNote('');
+    // Fermée pendant qu'on est ailleurs : la pente va s'arrêter de suivre, il faut le dire
+    setTimeout(() => {
+      if (document.hidden && state.running && !miniOpen()) speak('Mini-fenêtre fermée. Revenez dans l’appli pour que la pente suive le parcours.', true, true);
+    }, 1500);
+  }
+  function updateMini() { if (miniOpen()) drawMini(); }
+
+  function drawMini() {
+    const x = mini.canvas.getContext('2d'), W = 640, H = 360;
+    const pos = routePos(), total = state.route ? state.route.totalM : 0;
+    const p = workoutActive() ? workoutProgress() : null;
+    const text = (t, px, py, size, color, align = 'left') => {
+      x.font = `800 ${size}px system-ui, sans-serif`; x.fillStyle = color; x.textAlign = align; x.fillText(t, px, py, W - 48);
+    };
+    x.fillStyle = '#0b1120'; x.fillRect(0, 0, W, H);
+    text(`${fmtKm(state.distanceM, 2)} km`, 24, 100, 92, '#22d3ee');
+    text(formatTime(state.elapsedSec), 24, 190, 62, '#f8fafc');
+    text(`${formatPace(state.speedKmh)} /km`, W - 24, 190, 62, '#f97316', 'right');
+    const hr = currentHR();
+    const status = !state.running ? (routeOver() ? 'Parcours terminé 🎉' : 'En pause') : p ? `${stepLabel(p.step)} · ${p.step.type === 'dist' ? Math.ceil(p.remain) + ' m' : fmtMinSec(Math.ceil(p.remain))}`
+      : `Pente ${(+(bleConnected ? state.treadmillIncline : state.currentGrade) || 0).toFixed(1)} %`;
+    text(status, 24, 270, 46, '#4ade80');
+    if (hr && !p) text(`❤ ${hr}`, W - 24, 270, 46, '#f87171', 'right');
+    x.fillStyle = '#334155'; x.fillRect(24, 310, W - 48, 22);
+    if (total) { x.fillStyle = '#f97316'; x.fillRect(24, 310, (W - 48) * Math.min(1, pos / total), 22); }
+  }
+
+  // Le décor 3D ne se voit pas derrière une autre appli : on l'arrête pour la batterie
+  document.addEventListener('visibilitychange', () => {
+    if (!decor.it || outdoor.flat || document.getElementById('outdoorWrap').classList.contains('sur-pc')) return;
+    decor.it.show(!document.hidden);
+  });
 
   /* =========================================================
      9. NAVIGATION & INIT
@@ -3858,7 +4018,9 @@ ${pts}
   initOutdoor();
   loadRoute(generateRoute(10, 'rolling'));
   renderHistory();
+  renderMini();
   requestAnimationFrame(tick);
+  startMetronome();
 </script>
 <script type="module" src="ecran/telephone.js"></script>
 </body>
