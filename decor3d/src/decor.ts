@@ -1,8 +1,10 @@
 // Pont entre l'appli du tapis (index.html) et le décor 3D de Vélo Maison.
 // L'appli donne un tracé et une position ; le décor avance d'un mètre par mètre couru.
+import type { Scene, WebGLRenderer } from 'three';
 import type { Kit } from '../velo/avatar';
 import { covered, Dem, RealStream } from '../velo/real';
 import { haversine, type Route, type RoutePoint } from '../velo/route';
+import { nuit, precharge, Reflets } from './matieres';
 import { realTimeOfDay, World3D, type TimeOfDay } from '../velo/world3d';
 
 type LatLon = [number, number];
@@ -97,6 +99,7 @@ export class Decor {
   constructor(canvas: HTMLCanvasElement, private hooks: Hooks, kit?: Kit) {
     this.world = new World3D(canvas);
     this.world.minPr = 0.5;
+    this.setQuality('auto'); // sur ordinateur, on part du rendu complet et on allège seulement si l'image saccade
     if (kit) this.world.kit = kit;
     this.world.onFail = (e) => { this.world.stop(); hooks.onStatus(`Décor 3D arrêté : ${e.message}`); };
     setInterval(() => { if (this.built && this.time === 'auto') this.paint(); }, 5 * 60000);
@@ -156,8 +159,26 @@ export class Decor {
 
   nextView() { this.view = (this.view + 1) % VIEWS.length; return this.setView(VIEWS[this.view]); }
   setView(v: string) { this.view = Math.max(0, VIEWS.indexOf(v as (typeof VIEWS)[number])); this.world.camMode = VIEWS[this.view]; return VIEWS[this.view]; }
+  /** « auto », « high » (tout, sans s'alléger) ou « light ». Vrai s'il faut reconstruire le décor : les quartiers ne sont pas les mêmes. */
+  setQuality(q: string) {
+    const w = this.world as unknown as { top: number }, before = w.top;
+    this.world.setQuality(q === 'high' || q === 'light' ? q : 'auto');
+    if (w.top === 3) precharge();
+    if (!this.course || w.top === before) return false;
+    this.course = undefined;
+    return true;
+  }
   setTime(t: string) { this.time = t; if (this.built) this.paint(); }
-  private paint() { this.world.setAmbience((this.time === 'auto' ? realTimeOfDay() : this.time) as TimeOfDay, 'clear'); }
+  private reflets?: Reflets;
+  private paint() {
+    const time = (this.time === 'auto' ? realTimeOfDay() : this.time) as TimeOfDay;
+    this.world.setAmbience(time, 'clear');
+    // vitres et pavés renvoient le ciel de l'heure choisie
+    const w = this.world as unknown as { scene: Scene; renderer: WebGLRenderer; soft: boolean; lit: [number, number] };
+    if (time === 'night') w.lit[1] *= 1.8; // la ville la nuit n'est jamais toute noire
+    if (!w.soft) w.scene.environment = (this.reflets ??= new Reflets(w.renderer)).maj();
+    nuit(time);
+  }
   /** À l'arrêt, plus rien n'est dessiné ni téléchargé en avance. */
   show(on: boolean) { if (on && this.built) this.world.start(); else if (!on) this.world.stop(); }
   get graphics() { return this.world.graphics; }

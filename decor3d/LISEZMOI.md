@@ -29,6 +29,12 @@ Si une ligne visée par `tools/adapt.mjs` a changé là-bas, la fabrication s'ar
 allers-retours dus aux points de passage approximatifs. Ce ne sont pas les tracés officiels des courses. L'appli les coupe ou les
 prolonge pour tomber sur la distance officielle : un mètre sur le tapis fait un mètre dans le décor.
 
+## Rendu « ordinateur »
+
+`src/matieres.ts` (photos de matières posées d'après la position dans le monde) et `src/facades3d.ts` (façades en volume) ne servent que sur un ordinateur avec une vraie carte graphique. Les quartiers à moins de 200 m environ sont détaillés, les autres simplifiés ; si l'image saccade, tout s'allège. Un téléphone garde le décor simple. Réglage « Qualité » dans l'appli : automatique, maximale ou légère. Le secteur pavé de Metz est un rectangle approximatif (`vieuxMetz`), pas un relevé rue par rue ; les commerces sont tirés au sort.
+
+Photos : `sandstone_blocks_08`, `yellow_plaster`, `cobblestone_pavement` (Poly Haven, CC0).
+
 ## Sources
 
 IGN (BD TOPO, RGE ALTI, BD ORTHO, LiDAR HD), © contributeurs OpenStreetMap, relief Mapzen, photos de rue Panoramax, matières Poly Haven (CC0).

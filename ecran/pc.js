@@ -34,6 +34,7 @@ function openDecor(v) {
   return opening = opening || (async () => {
     const m = await import('../decor3d/dist/decor.js?v=' + v);
     decor = new m.Decor($('monde'), { onStatus: t => { $('etat').textContent = t; credit(); }, onProfile: () => {} });
+    decor.setQuality(quality);
   })().catch(e => { opening = null; throw e; });
 }
 function credit() { $('credit').hidden = !(decor && decor.real); }
@@ -159,10 +160,23 @@ setInterval(() => {
 
 /* ---------- Commandes de l'écran : clavier et souris, rien pour le tapis ---------- */
 function nextView() { if (decor) localStorage.setItem('zwift_t900c_pc_view', decor.nextView()); }
+const QUALITY = { auto: 'auto', high: 'maximale', light: 'légère' };
+let quality = localStorage.getItem('zwift_t900c_pc_quality');
+if (!QUALITY[quality]) quality = 'auto';
+const showQuality = () => { $('qualite').textContent = '✨ Qualité ' + QUALITY[quality]; };
+function nextQuality() {
+  const all = Object.keys(QUALITY);
+  quality = all[(all.indexOf(quality) + 1) % all.length];
+  localStorage.setItem('zwift_t900c_pc_quality', quality);
+  showQuality();
+  if (decor && decor.setQuality(quality) && setup) showRoute(setup); // les quartiers légers et détaillés ne sont pas les mêmes
+}
+showQuality();
 function fullscreen() { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); }
 $('vue').addEventListener('click', nextView);
+$('qualite').addEventListener('click', nextQuality);
 $('plein').addEventListener('click', fullscreen);
-addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'v') nextView(); if (e.key === 'f') fullscreen(); });
+addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'v') nextView(); if (e.key === 'q') nextQuality(); if (e.key === 'f') fullscreen(); });
 addEventListener('resize', drawProfile);
 
 let idle;

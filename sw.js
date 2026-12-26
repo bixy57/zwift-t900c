@@ -1,7 +1,7 @@
 /* Service worker : l'app fonctionne hors ligne une fois ouverte une première fois.
    Page : réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
    Icônes / manifeste : cache d'abord. Requêtes vers d'autres sites (IGN) : non interceptées. */
-const CACHE = 'zwift-t900c-v3';
+const CACHE = 'zwift-t900c-v4';
 // Fichiers de ecran/ et pc.html : changer le numéro de CACHE à chaque modification
 const ASSETS = ['./', './index.html', './pc.html', './ecran/canal.js', './ecran/telephone.js', './ecran/pc.js', './ecran/pc.css', './ecran/qrcode.mjs', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
