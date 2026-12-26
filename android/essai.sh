@@ -7,6 +7,7 @@ api=$1 fige=$2; mkdir -p essai
 trap 'kill $(jobs -p) 2>/dev/null; adb kill-server >/dev/null 2>&1 || true' EXIT
 exec > >(tee essai/sortie.txt) 2>&1; set -x
 sudo chmod 666 /dev/kvm
+export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 img="system-images;android-$api;google_apis;x86_64"
 yes | sdkmanager --install emulator platform-tools "$img" >/dev/null || true
