@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="robots" content="noindex" />
+  <title>Zwift Perso, écran PC</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="ecran/pc.css" />
+</head>
+<body>
+  <canvas id="monde"></canvas>
+
+  <section id="attente">
+    <div>
+      <p class="marque"><img src="icons/icon-192.png" alt="" />Zwift Perso, tapis T900C</p>
+      <h1>Reliez votre téléphone</h1>
+      <p class="aide">Dans l'appli du téléphone, touchez <b>🖥️</b> en haut de l'écran, puis tapez ce code.</p>
+      <p id="code" aria-label="Code de cet écran"></p>
+      <p id="reseau" role="status">Connexion…</p>
+    </div>
+    <div class="carre"><canvas id="qr" role="img" aria-label="QR code qui relie le téléphone"></canvas><p>ou visez ce carré avec l'appareil photo, avant de connecter le tapis</p></div>
+  </section>
+
+  <section id="course" hidden>
+    <div id="gauche">
+      <div class="plaque principal">
+        <p><b id="allure">--:--</b><span>min/km</span></p>
+        <p class="deux"><span><b id="vitesse">0,0</b> km/h</span><span><i id="coeur">❤</i> <b id="fc">--</b> <small id="zone">bpm</small></span></p>
+      </div>
+      <div id="fantome" class="plaque" hidden><b id="ecart"></b><span id="ecartM"></span></div>
+    </div>
+    <div class="plaque" id="haut">
+      <p><b id="dist">0,00</b><span id="reste">km</span></p>
+      <p><b id="temps">0:00</b><span>temps</span></p>
+      <p><b id="pente">0,0 %</b><span>pente</span></p>
+      <p><b id="montee">0</b><span>m de montée</span></p>
+    </div>
+    <div class="plaque" id="seance" hidden>
+      <p><span id="etape"></span><b id="decompte"></b></p><p id="cible"></p>
+      <div class="barre"><i id="avance"></i></div>
+    </div>
+    <p id="note" role="status"></p>
+    <div class="plaque" id="bas">
+      <p><span id="parcours"></span><span id="etat" role="status"></span></p>
+      <canvas id="profil"></canvas>
+    </div>
+    <div id="boutons"><button id="vue" title="Changer de vue (V)">🎥 Vue</button><button id="plein" title="Plein écran (F)">⛶ Plein écran</button></div>
+    <p id="credit" hidden>© IGN · © contributeurs OpenStreetMap</p>
+  </section>
+  <script type="module" src="ecran/pc.js"></script>
+</body>
+</html>
