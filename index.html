@@ -417,11 +417,10 @@
     .pc-box > .btn, #pcStop { width: 100%; margin-top: 10px; } .pc-err { color: #fca5a5; margin: 8px 0 0; } .pc-err:empty { display: none; }
     .hr-btn.connected { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
 
-    /* Vue extérieure : décor 3D / vidéo du téléphone */
+    /* Vue extérieure : décor 3D du parcours */
     .outdoor-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; background: #000; overflow: hidden; }
     .outdoor-wrap:fullscreen { aspect-ratio: auto; max-height: none; width: 100vw; height: 100vh; }
-    .outdoor-wrap canvas, .outdoor-wrap .ov-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
-    .outdoor-wrap video.ov-layer { object-fit: cover; background: #000; }
+    .outdoor-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
     .ov-hud { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 3; }
     .ov-hud span { background: rgba(2, 6, 23, 0.62); color: #fff; border-radius: 8px; padding: 4px 8px; font-weight: 800; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
     .outdoor-wrap:fullscreen .ov-hud span { font-size: 1.25rem; padding: 6px 12px; }
@@ -430,11 +429,7 @@
     .ov-cam { right: 54px; }
     .ov-hud .big { font-size: 1.15rem; padding: 3px 10px; }
     .outdoor-wrap:fullscreen .ov-hud .big { font-size: 2rem; }
-    .ov-adj { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 4; display: flex; flex-direction: column; gap: 6px; }
-    .ov-adj button { background: rgba(2, 6, 23, 0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; width: 38px; height: 34px; font-size: 1rem; cursor: pointer; }
-    .ov-modes .btn.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; color: var(--accent); }
     .ov-panel { margin-top: 10px; font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
-    .ov-panel input[type="text"] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; font-size: 0.85rem; width: 100%; }
     .ov-status { margin-top: 8px; font-size: 0.78rem; color: var(--cyan); min-height: 1em; }
 
     /* Liste de parcours */
@@ -584,16 +579,10 @@
         <span id="modeBadge" class="badge sim">MODE SIMULATION</span>
       </div>
       <div id="outdoorWrap" class="outdoor-wrap" style="display:none;">
-        <canvas id="decorCanvas" style="display:none;"></canvas>
-        <video id="localVideo" class="ov-layer" playsinline loop muted style="display:none;"></video>
+        <canvas id="decorCanvas"></canvas>
         <div class="ov-hud" id="ovHud"></div>
         <div class="ov-note" id="ovNote"></div>
-        <div class="ov-adj" id="ovAdj" style="display:none;">
-          <button onclick="adjustVideoSpeed(-1)" title="La vidéo va trop vite">🐢</button>
-          <button onclick="adjustVideoSpeed(0)" title="Vitesse normale à mon allure actuelle">🎯</button>
-          <button onclick="adjustVideoSpeed(1)" title="La vidéo est trop lente">🐇</button>
-        </div>
-        <button class="ov-fs ov-cam" id="ovCam" onclick="nextDecorView()" title="Changer de vue" style="display:none;">🎥</button>
+        <button class="ov-fs ov-cam" id="ovCam" onclick="nextDecorView()" title="Changer de vue">🎥</button>
         <button class="ov-fs" onclick="outdoorFullscreen()" title="Plein écran">⛶</button>
       </div>
       <canvas id="worldCanvas"></canvas>
@@ -710,12 +699,7 @@
 
     <div class="card" id="outdoorCard">
       <h3>🌳 Vue extérieure</h3>
-      <div class="btn-row ov-modes">
-        <button class="btn btn-sm" data-ov="3d" onclick="setOutdoorMode('3d')">🏙️ Décor 3D</button>
-        <button class="btn btn-sm" data-ov="local" onclick="setOutdoorMode('local')">📁 Ma vidéo</button>
-      </div>
-
-      <div class="ov-panel" id="ovPanel-3d" style="display:none;">
+      <div class="ov-panel">
         Les vraies rues du parcours en 3D, reprises de Vélo Maison : bâtiments, relief et photos aériennes de l'IGN, arbres et monuments. Un mètre couru sur le tapis fait un mètre dans le décor, et la pente envoyée au tapis est celle de la route affichée.
         Les parcours générés ont un paysage inventé.
         <div class="toggle-row" style="margin-top:6px;">
@@ -748,29 +732,8 @@
         <small>Demande du réseau au premier passage (Wi-Fi conseillé). Les façades en relief et les pavés s'affichent sur ordinateur ; en automatique, la qualité baisse seule si l'image saccade.</small>
       </div>
 
-      <div class="ov-panel" id="ovPanel-local" style="display:none;">
-        Choisissez une vidéo enregistrée sur le téléphone (par ex. filmée pendant une vraie sortie). Sa vitesse suit le tapis très finement.
-        <input type="file" id="ovFile" accept="video/*" style="margin-top:6px;" onchange="loadLocalVideo(event)" />
-        <small>À rechoisir à chaque ouverture de l'appli (le navigateur ne garde pas le fichier).</small>
-      </div>
-
-      <div id="ovVideoOpts" style="display:none;">
-        <div class="toggle-row">
-          <span>Vitesse à laquelle la vidéo a été filmée (km/h)</span>
-          <input type="number" id="ovFilmed" min="3" max="25" step="0.5" style="width:90px;" onchange="setFilmedKmh(+this.value || 10)" />
-        </div>
-        <div class="toggle-row">
-          <span>Son de la vidéo</span>
-          <input type="checkbox" id="ovSound" style="width:20px;height:20px;accent-color:var(--accent);" onchange="saveOutdoorSetting('sound', this.checked); applyVideoSound()" />
-        </div>
-        <div class="btn-row" style="margin-top:8px;">
-          <button class="btn btn-sm" onclick="adjustVideoSpeed(-1)">🐢 Elle va trop vite</button>
-          <button class="btn btn-sm" onclick="adjustVideoSpeed(0)">🎯 Caler sur mon allure</button>
-          <button class="btn btn-sm" onclick="adjustVideoSpeed(1)">🐇 Trop lente</button>
-        </div>
-        <small style="color:var(--muted);">Une vidéo filmée en vélo, en voiture ou par un coureur plus rapide défile trop vite : réglez-la une fois pendant la course, c'est mémorisé pour cette vidéo. La vitesse suit ensuite chaque changement de vitesse du tapis.</small>
-      </div>
       <div class="ov-status" id="ovStatus"></div>
+      <button class="btn btn-sm" id="ovRetry" style="display:none;margin-top:8px;" onclick="startDecor()">↻ Réessayer le décor 3D</button>
     </div>
   </section>
 
@@ -1481,7 +1444,7 @@
     if (!def) return;
     const token = ++routeLoadToken;
     const cached = getIGNCache()[id];
-    const in3D = () => outdoor.mode === '3d' && decor.profiles[id];
+    const in3D = () => decor.profiles[id];
     loadRoute(in3D() ? decorRoute(def) : buildRouteFromProfile(def, cached || waypointProfile(def), !!cached));
     renderRouteLists();
     switchTab('run', tabBtn('run'));
@@ -3643,15 +3606,14 @@ ${pts}
   }
 
   /* =========================================================
-     7z. VUE EXTÉRIEURE : DÉCOR 3D DU PARCOURS, OU VIDÉO DU TÉLÉPHONE
-     - Décor 3D : vue par défaut. S'il ne peut pas s'afficher, l'animation simple (drawWorld) le remplace.
-     - Vidéo : fichier local, lecture/pause et vitesse synchronisées sur le tapis.
+     7z. VUE EXTÉRIEURE : DÉCOR 3D DU PARCOURS
+     S'il ne peut pas s'afficher, l'animation simple (drawWorld) le remplace.
      ========================================================= */
   const OUTDOOR_KEY = 'zwift_t900c_outdoor_v1';
   function getOutdoorCfg() {
     let c = {};
     try { c = JSON.parse(localStorage.getItem(OUTDOOR_KEY) || '{}'); } catch (e) {}
-    return Object.assign({ decorView: 'chase', decorTime: 'auto', decorQuality: 'auto', filmedKmh: 10, sound: false }, c);
+    return Object.assign({ decorView: 'chase', decorTime: 'auto', decorQuality: 'auto' }, c);
   }
   const outdoorCfg = getOutdoorCfg();
   function saveOutdoorCfg() { try { localStorage.setItem(OUTDOOR_KEY, JSON.stringify(outdoorCfg)); } catch (e) {} }
@@ -3661,8 +3623,7 @@ ${pts}
   }
 
   // flat : décor 3D indisponible, animation simple à la place
-  const outdoor = { mode: '3d', flat: false, localUrl: null, localName: null };
-  const localVideo = document.getElementById('localVideo');
+  const outdoor = { flat: false };
 
   function routeKey() { return state.route ? (state.route.id || state.route.name) : ''; }
   function setOutdoorStatus(t) { document.getElementById('ovStatus').textContent = t || ''; }
@@ -3687,7 +3648,7 @@ ${pts}
     return decor.loading = decor.loading || (async () => {
       const m = await import('./decor3d/dist/decor.js?v=' + DECOR_VERSION);
       decor.paths = await loadTraces();
-      decor.it = new m.Decor(decorCanvas, { onStatus: t => { if (outdoor.mode === '3d') setOutdoorStatus(t); if (/^Décor 3D arrêté/.test(t)) showFlat(true); updateDecorNote(); }, onProfile: useDecorProfile });
+      decor.it = new m.Decor(decorCanvas, { onStatus: t => { setOutdoorStatus(t); if (/^Décor 3D arrêté/.test(t)) showFlat(true); updateDecorNote(); }, onProfile: useDecorProfile });
       decor.it.setView(outdoorCfg.decorView);
       decor.it.setTime(outdoorCfg.decorTime);
       decor.it.setQuality(outdoorCfg.decorQuality);
@@ -3697,17 +3658,16 @@ ${pts}
   // Sans décor 3D (pas de réseau, téléphone sans 3D), l'animation simple prend sa place
   function showFlat(on) {
     outdoor.flat = on;
-    const flat = on && outdoor.mode === '3d';
-    document.getElementById('outdoorWrap').style.display = flat ? 'none' : '';
-    worldCanvas.style.display = flat ? '' : 'none';
-    if (flat) resizeCanvases();
+    document.getElementById('outdoorWrap').style.display = on ? 'none' : '';
+    worldCanvas.style.display = document.getElementById('ovRetry').style.display = on ? '' : 'none';
+    if (on) resizeCanvases();
   }
 
   async function startDecor() {
     try {
       if (!decor.it) setOutdoorStatus('Chargement du décor 3D…');
       await openDecor();
-      if (outdoor.mode !== '3d' || !state.route) return;
+      if (!state.route) return;
       showFlat(false);
       const r = state.route, path = r.path || (r.id && decor.paths[r.id]) || null;
       // parcours Cuvry / Moselle : altitudes lues dans le relief du décor ; GPX et parcours générés : celles du parcours
@@ -3717,7 +3677,7 @@ ${pts}
       updateDecorNote();
     } catch (e) {
       showFlat(true);
-      if (outdoor.mode === '3d') setOutdoorStatus('Décor 3D indisponible (' + e.message + '). Vérifiez le réseau, puis touchez à nouveau « Décor 3D ».');
+      setOutdoorStatus('Décor 3D indisponible (' + e.message + '). Vérifiez le réseau, puis réessayez.');
     }
   }
 
@@ -3726,7 +3686,7 @@ ${pts}
     const id = key.split('|')[0], def = REAL_ROUTES.find(r => r.id === id);
     if (!def) return;
     decor.profiles[id] = profile;
-    if (outdoor.mode === '3d' && key === decorKey() && state.distanceM < 1 && !state.running) refreshRoute(decorRoute(def));
+    if (key === decorKey() && state.distanceM < 1 && !state.running) refreshRoute(decorRoute(def));
   }
   function decorRoute(def) {
     const r = buildRouteFromProfile(def, decor.profiles[def.id], true);
@@ -3744,7 +3704,7 @@ ${pts}
     if (decor.it) decor.it.update(routePos(), state.running ? state.speedKmh / 3.6 : 0, ghostNow());
   }
   function updateDecorNote() {
-    if (outdoor.mode === '3d') document.getElementById('ovNote').textContent = decor.it && decor.it.real ? '© IGN · © contributeurs OpenStreetMap' : '';
+    document.getElementById('ovNote').textContent = decor.it && decor.it.real ? '© IGN · © contributeurs OpenStreetMap' : '';
   }
   function setDecorView(v) {
     if (decor.it) v = decor.it.setView(v);
@@ -3752,104 +3712,18 @@ ${pts}
     saveOutdoorSetting('decorView', v);
   }
   function nextDecorView() { if (decor.it) setDecorView(decor.it.nextView()); }
-  function setDecorQuality(q) { saveOutdoorSetting('decorQuality', q); if (decor.it && decor.it.setQuality(q) && outdoor.mode === '3d') startDecor(); }
+  function setDecorQuality(q) { saveOutdoorSetting('decorQuality', q); if (decor.it && decor.it.setQuality(q)) startDecor(); }
   function setDecorTime(t) { saveOutdoorSetting('decorTime', t); if (decor.it) decor.it.setTime(t); }
 
-  /* ---------- Vidéo du téléphone ---------- */
-  function loadLocalVideo(ev) {
-    const file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    if (outdoor.localUrl) URL.revokeObjectURL(outdoor.localUrl);
-    outdoor.localUrl = URL.createObjectURL(file);
-    outdoor.localName = file.name;
-    document.getElementById('ovFilmed').value = filmedKmh();
-    localVideo.src = outdoor.localUrl;
-    applyVideoSound();
-    setOutdoorStatus('🎬 ' + file.name + ' : elle démarre quand vous courez.');
-  }
-  function applyVideoSound() {
-    const on = !!outdoorCfg.sound;
-    localVideo.muted = !on;
-  }
-
-  // Vitesse du vidéaste : mémorisée pour chaque vidéo (réglable avec 🐢 / 🐇 / 🎯)
-  function videoKey() {
-    if (outdoor.mode === 'local' && outdoor.localName) return 'file:' + outdoor.localName;
-    return null;
-  }
-  function filmedKmh() {
-    const k = videoKey();
-    return (k && outdoorCfg.filmed && outdoorCfg.filmed[k]) || outdoorCfg.filmedKmh || 10;
-  }
-  function setFilmedKmh(v) {
-    v = Math.round(Math.max(2, Math.min(30, v)) * 10) / 10;
-    const k = videoKey();
-    if (k) { outdoorCfg.filmed = outdoorCfg.filmed || {}; outdoorCfg.filmed[k] = v; }
-    else outdoorCfg.filmedKmh = v;
-    saveOutdoorCfg();
-    document.getElementById('ovFilmed').value = v;
-    syncOutdoorVideo();
-  }
-  // 🐢 la vidéo va trop vite → on la ralentit de 10 % ; 🐇 l'inverse ; 🎯 lecture normale (×1) à l'allure actuelle
-  function adjustVideoSpeed(dir) {
-    if (dir === 0) {
-      if (state.speedKmh < 2) { setOutdoorStatus('Lancez le tapis puis appuyez sur 🎯 : la vidéo sera en vitesse normale à votre allure du moment.'); return; }
-      setFilmedKmh(state.speedKmh);
-    } else setFilmedKmh(filmedKmh() * (dir < 0 ? 1.1 : 1 / 1.1));
-  }
-
-  // Lecture / pause et vitesse de la vidéo calées sur la vitesse réelle du tapis
-  function syncOutdoorVideo() {
-    const moving = state.running && state.speedKmh > 0.3;
-    const filmed = filmedKmh();
-    const ratio = state.speedKmh / filmed;
-    const note = document.getElementById('ovNote');
-    const info = r => `Vidéo ×${r.toFixed(2)} : vous ${state.speedKmh.toFixed(1)} km/h, vidéo filmée à ${filmed.toFixed(1)} km/h`;
-    if (outdoor.mode === 'local' && outdoor.localUrl) {
-      const r = Math.max(0.25, Math.min(4, ratio || 1));
-      if (moving) {
-        if (Math.abs(localVideo.playbackRate - r) > 0.01) localVideo.playbackRate = r;
-        if (localVideo.paused) localVideo.play().catch(() => {});
-      } else if (!localVideo.paused) localVideo.pause();
-      note.textContent = moving ? info(r) : 'En pause : la vidéo repart avec le tapis';
-    }
-  }
-
   function updateOutdoorHud() {
-    syncOutdoorVideo();
     const g = bleConnected ? state.treadmillIncline : state.currentGrade;
-    if (outdoor.mode === '3d') {
-      document.getElementById('ovHud').innerHTML =
-        `<span class="big">${formatPace(state.speedKmh)} /km</span><span>${state.speedKmh.toFixed(1)} km/h</span>` +
-        `<span>${(state.distanceM / 1000).toFixed(2)} km</span>${state.moved ? `<span>📍 km ${fmtKm(routePos(), 1)}</span>` : ''}<span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
-      return;
-    }
     document.getElementById('ovHud').innerHTML =
-      `<span>${state.speedKmh.toFixed(1)} km/h</span><span>${formatPace(state.speedKmh)} /km</span>` +
+      `<span class="big">${formatPace(state.speedKmh)} /km</span><span>${state.speedKmh.toFixed(1)} km/h</span>` +
       `<span>${(state.distanceM / 1000).toFixed(2)} km</span>${state.moved ? `<span>📍 km ${fmtKm(routePos(), 1)}</span>` : ''}<span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
   }
 
-  /* ---------- Choix du mode ---------- */
-  function setOutdoorMode(m) {
-    outdoor.mode = m;
-    const video = m === 'local';
-    document.querySelectorAll('.ov-modes .btn').forEach(b => b.classList.toggle('on', b.dataset.ov === m));
-    ['3d', 'local'].forEach(x => { document.getElementById('ovPanel-' + x).style.display = x === m ? '' : 'none'; });
-    document.getElementById('ovVideoOpts').style.display = video ? '' : 'none';
-    document.getElementById('ovFilmed').value = filmedKmh();
-    document.getElementById('ovAdj').style.display = video ? '' : 'none';
-    showFlat(outdoor.flat);
-    decorCanvas.style.display = video ? 'none' : '';
-    document.getElementById('ovCam').style.display = video ? 'none' : '';
-    localVideo.style.display = video ? '' : 'none';
-    document.getElementById('ovNote').textContent = '';
-    if (!video) localVideo.pause();
-    setOutdoorStatus(video && !outdoor.localUrl ? 'Choisissez une vidéo du téléphone.' : '');
-    if (m === '3d') startDecor(); else if (decor.it) decor.it.show(false);
-    updateOutdoorHud();
-  }
   // Appelé à chaque chargement de parcours
-  function onOutdoorRouteChange() { if (outdoor.mode === '3d') startDecor(); }
+  function onOutdoorRouteChange() { startDecor(); }
   function outdoorFullscreen() {
     const el = document.getElementById('outdoorWrap');
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
@@ -3859,12 +3733,10 @@ ${pts}
     }).catch(() => {});
   }
   function initOutdoor() {
-    document.getElementById('ovFilmed').value = outdoorCfg.filmedKmh;
-    document.getElementById('ovSound').checked = !!outdoorCfg.sound;
     document.getElementById('decorView').value = outdoorCfg.decorView;
     document.getElementById('decorTime').value = outdoorCfg.decorTime;
     document.getElementById('decorQuality').value = outdoorCfg.decorQuality;
-    setOutdoorMode('3d');
+    showFlat(false);
   }
 
   /* =========================================================
@@ -3946,7 +3818,7 @@ ${pts}
       drawLiveSpark();
     }
 
-    if (outdoor.mode === '3d') { if (outdoor.flat) drawWorld(); else updateDecor(); }
+    if (outdoor.flat) drawWorld(); else updateDecor();
     drawProfile();
     requestAnimationFrame(tick);
   }
