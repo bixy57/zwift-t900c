@@ -4,6 +4,7 @@ on:
     branches: [main, 'claude/**']
     paths: ['android/**', 'index.html', 'ecran/**', 'decor3d/dist/**', '.github/workflows/android.yml']
 permissions: { contents: read }
+concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   fabrique:
     runs-on: ubuntu-24.04
@@ -37,6 +38,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: apk, path: apk }
       - name: Course derrière une autre appli, dans un émulateur
+        timeout-minutes: 16
         run: bash android/essai.sh ${{ matrix.api }} ${{ matrix.fige }}
       - uses: actions/upload-artifact@v4
         if: always()
