@@ -41,3 +41,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "essai-${{ matrix.api }}-${{ matrix.fige }}", path: essai }
+  # Brouillon de publication, visible du propriétaire du dépôt seulement : l'APK non signé et les résultats d'essai
+  depot:
+    needs: [fabrique, essai]
+    if: always() && needs.fabrique.result == 'success' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: tout }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          (cd tout && zip -qr ../resultats.zip .)
+          gh release create "brouillon-android-${{ github.run_number }}" --draft --title "Brouillon appli Android ${{ github.run_number }}" --notes "Fichier de travail, non signé." resultats.zip
