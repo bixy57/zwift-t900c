@@ -3191,6 +3191,7 @@ ${pts}
   }
 
   function downloadBlob(name, blob) {
+    if (window.T900App) { window.T900App.save(name, blob); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -3300,9 +3301,10 @@ ${pts}
      ========================================================= */
   const WAKE_KEY = 'zwift_t900c_wakelock';
   const pwa = { deferredPrompt: null, wakeLock: null, wakePending: false };
-  const isStandalone = () => window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
+  const isStandalone = () => !!window.T900App || window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
 
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  // Dans l'appli Android (dossier android/), les pages sont déjà embarquées
+  if (!window.T900App && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').then(() => renderAppSettings()).catch(e => logBLE(`Service worker non enregistré : ${e.message}`));
     });
@@ -3989,6 +3991,31 @@ ${pts}
   for (const e of ['visibilitychange', 'freeze']) document.addEventListener(e, () => { if (document.hidden) saveRescue(); });
   window.addEventListener('pagehide', saveRescue);
 
+  /* ---------- Appli Android : service au premier plan ----------
+     Tenu tant que le tapis est relié ; il garde la course active derrière Netflix, sans mini-fenêtre. */
+  const held = { on: false, at: 0, adopting: false };
+  function holdApp() {
+    if (!window.T900App || held.adopting) return;
+    const on = bleConnected || relink.on || bleConnecting;
+    if (on === held.on && (!on || Date.now() - held.at < 5000)) return;
+    held.on = on; held.at = Date.now();
+    window.T900App.hold(on, `${fmtKm(state.distanceM, 2)} km · ${formatTime(state.elapsedSec)} · ${relink.on ? 'reconnexion du tapis…' : state.running ? formatPace(state.speedKmh) + ' /km' : 'en pause'}`);
+  }
+  async function initApp() {
+    if (!window.T900App) return;
+    document.getElementById('miniBtn').parentElement.hidden = true;
+    document.getElementById('miniBtn').parentElement.style.display = 'none';
+    setMiniNote('Tapis relié, vous pouvez passer sur Netflix : la course continue. Pour arrêter la bande, touche STOP du tapis ou bouton de la notification.');
+    if (!window.T900App.linked) return;
+    // Page rechargée en pleine course : on retrouve le tapis, resté relié, et la course gardée
+    held.adopting = true;
+    bleDevice = window.T900App.linked;
+    bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
+    try { await linkTreadmill(1, true); } catch (e) { bleConnecting = false; startRelink(); }
+    held.adopting = false;
+    resumeRescue();
+  }
+
   function refreshUI(dt) {
     uiAccum += dt;
     if (uiAccum >= 0.15) {
@@ -4006,6 +4033,7 @@ ${pts}
       sampleAccum = 0;
       updateWakeLock();
       if (state.running && Date.now() - rescue.at > 10000) saveRescue();
+      holdApp();
       liveSamples.push({ hr: currentHR(), spd: state.speedKmh });
       if (liveSamples.length > 180) liveSamples.shift();
       drawLiveSpark();
@@ -4130,6 +4158,7 @@ ${pts}
   renderHistory();
   renderMini();
   findRescue();
+  initApp();
   requestAnimationFrame(tick);
   startMetronome();
 </script>

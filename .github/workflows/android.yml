@@ -1,0 +1,43 @@
+name: Appli Android
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['android/**', 'index.html', 'ecran/**', 'decor3d/dist/**', '.github/workflows/android.yml']
+permissions: { contents: read }
+jobs:
+  fabrique:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - name: Fabrication
+        run: cd android && gradle --no-daemon assembleDebug assembleRelease lintRelease
+      # Non signé : la clé n'est pas dans le dépôt, qui est public
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/**/*.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: lint, path: android/app/build/reports, if-no-files-found: ignore }
+  essai:
+    needs: fabrique
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ api: 34, fige: 'false' }, { api: 34, fige: 'true' }, { api: 30, fige: 'false' }]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: apk }
+      - name: Course derrière une autre appli, dans un émulateur
+        run: bash android/essai.sh ${{ matrix.api }} ${{ matrix.fige }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "essai-${{ matrix.api }}-${{ matrix.fige }}", path: essai }
