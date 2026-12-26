@@ -402,6 +402,19 @@
     @keyframes beat { 0%,100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } }
     #liveSpark { width: 100%; height: 34px; display: block; }
     .hr-btn { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; border-radius: 999px; padding: 8px 11px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+    .pc-btn { background: var(--panel-light); border: 1px solid var(--border); border-radius: 999px; padding: 6px 9px; font-size: 0.9rem; cursor: pointer; }
+    .outdoor-wrap.sur-pc #decorCanvas { visibility: hidden; }
+    .outdoor-wrap.sur-pc::after { content: '🖥️ Image affichée sur le PC'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 700; pointer-events: none; }
+    @media (max-width: 400px) { .brand b { display: none; } }
+    .pc-btn.connected { background: rgba(34, 197, 94, 0.25); border-color: var(--green); }
+    .pc-box { width: min(92vw, 420px); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 18px; font-size: 0.9rem; line-height: 1.5; }
+    .pc-box::backdrop { background: rgba(2, 6, 23, 0.75); }
+    .pc-box h3 { margin: 0 0 8px; } .pc-box ol { margin: 0 0 12px; padding-left: 20px; } .pc-box li { margin-bottom: 8px; }
+    .pc-url { color: var(--cyan); font-weight: 700; overflow-wrap: anywhere; }
+    .pc-box form { display: flex; gap: 8px; }
+    .pc-box input[type="text"] { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 1.3rem; font-weight: 800; letter-spacing: 0.2em; text-align: center; text-transform: uppercase; }
+    .pc-box label { display: flex; gap: 8px; align-items: center; margin: 12px 0; } .pc-box input[type="checkbox"] { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+    .pc-box > .btn, #pcStop { width: 100%; margin-top: 10px; } .pc-err { color: #fca5a5; margin: 8px 0 0; } .pc-err:empty { display: none; }
     .hr-btn.connected { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
 
     /* Vue extérieure : photos réelles du parcours / vidéo */
@@ -493,8 +506,9 @@
 <body>
 
 <header>
-  <div class="brand">🏃 <span>ZWIFT</span> PERSO <small style="color:var(--muted);font-weight:600;font-size:0.72rem;">T900C</small></div>
+  <div class="brand">🏃 <span>ZWIFT</span> <b>PERSO</b> <small style="color:var(--muted);font-weight:600;font-size:0.72rem;">T900C</small></div>
   <div style="display:flex;gap:6px;align-items:center;">
+  <button id="pcBtn" class="pc-btn" title="Afficher la course sur un PC" aria-label="Afficher la course sur un PC">🖥️</button>
   <button id="hrBtn" class="hr-btn" onclick="toggleHR()" title="Connecter une ceinture cardio Bluetooth">❤ <span id="hrBtnText">FC</span></button>
   <button id="bleBtn" class="ble-btn" onclick="toggleBLE()">
     <span class="dot"></span>
@@ -502,6 +516,29 @@
   </button>
   </div>
 </header>
+
+<!-- Écran PC : voir ecran/telephone.js -->
+<dialog id="pcBox" class="pc-box">
+  <h3>🖥️ Afficher sur le PC</h3>
+  <div id="pcOff">
+    <ol>
+      <li><strong>Sur le PC</strong>, ouvrez cette adresse dans le navigateur :<br><span id="pcUrl" class="pc-url"></span></li>
+      <li><strong>Ici</strong>, tapez le code affiché sur le PC.</li>
+    </ol>
+    <form id="pcForm">
+      <input id="pcCode" type="text" maxlength="5" placeholder="A2B3C" aria-label="Code affiché sur le PC" autocapitalize="characters" autocomplete="off" spellcheck="false" />
+      <button id="pcGo" class="btn btn-primary">Relier</button>
+    </form>
+    <p id="pcMsg" class="pc-err" role="status"></p>
+  </div>
+  <div id="pcOn" hidden>
+    <p><strong id="pcState" role="status">✅ PC relié</strong></p>
+    <p>Le PC affiche la course. Le tapis reste commandé par ce téléphone : gardez l'appli ouverte. Si le PC se coupe, la vitesse et la pente ne changent pas.</p>
+    <label><input id="pcEco" type="checkbox" /> <span>Couper la 3D du téléphone pour économiser la batterie</span></label>
+    <button id="pcStop" class="btn" type="button">Délier le PC</button>
+  </div>
+  <button id="pcClose" class="btn" type="button">Fermer</button>
+</dialog>
 
 <div class="love-overlay" id="loveOverlay" onclick="hideLoveMessage()">
   <span class="love-heart" style="left:8%;animation-delay:0s;">❤</span>
@@ -3873,15 +3910,14 @@ ${pts}
     return r;
   }
 
+  // Position et vitesse du fantôme, pour le décor d'ici et celui du PC (ecran/telephone.js)
+  function ghostNow() {
+    const g = currentGhost(), t = state.elapsedSec;
+    if (!g || t <= 0) return null;
+    return { d: ghostDistAt(g, t), speedMs: state.running ? Math.max(0, ghostDistAt(g, t + 2) - ghostDistAt(g, Math.max(0, t - 2))) / Math.min(4, t + 2) : 0 };
+  }
   function updateDecor() {
-    if (!decor.it) return;
-    const g = currentGhost();
-    let ghost = null;
-    if (g && state.elapsedSec > 0) {
-      const t = state.elapsedSec, d = ghostDistAt(g, t);
-      ghost = { d, speedMs: state.running ? Math.max(0, ghostDistAt(g, t + 2) - ghostDistAt(g, Math.max(0, t - 2))) / Math.min(4, t + 2) : 0 };
-    }
-    decor.it.update(state.distanceM, state.running ? state.speedKmh / 3.6 : 0, ghost);
+    if (decor.it) decor.it.update(state.distanceM, state.running ? state.speedKmh / 3.6 : 0, ghostNow());
   }
   function updateDecorNote() {
     if (outdoor.mode === '3d') document.getElementById('ovNote').textContent = decor.it && decor.it.real ? '© IGN · © contributeurs OpenStreetMap' : '';
@@ -4269,5 +4305,6 @@ ${pts}
   renderHistory();
   requestAnimationFrame(tick);
 </script>
+<script type="module" src="ecran/telephone.js"></script>
 </body>
 </html>

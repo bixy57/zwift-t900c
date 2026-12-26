@@ -1,0 +1,34 @@
+/* Écran PC : lu depuis le tapis, à un ou deux mètres. Les tailles suivent la hauteur de la fenêtre. */
+:root { --fond: #0b1120; --plaque: rgba(11, 17, 32, .82); --accent: #f97316; --texte: #f8fafc; --doux: #cbd5e1; --bord: 2.4vh; --bande: 17vh; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--fond); color: var(--texte); font: 500 max(14px, 2.3vh)/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+[hidden] { display: none !important; }
+b { font-weight: 800; font-variant-numeric: tabular-nums; }
+/* L'image s'arrête au-dessus du profil : les pieds du coureur restent visibles */
+#monde { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - var(--bande)); }
+
+#attente { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 5vw; padding: 6vh 7vw; background: var(--fond); }
+.marque { display: flex; align-items: center; gap: 1.6vh; margin-bottom: 5vh; font-weight: 700; } .marque img { height: 6vh; border-radius: 1.2vh; }
+h1 { font-size: min(8vh, 5vw); line-height: 1.05; margin-bottom: 2vh; }
+.aide { max-width: 34em; color: var(--doux); font-size: max(15px, 2.8vh); } .aide b { color: var(--texte); }
+#code { margin: 4vh 0 2vh; color: var(--accent); font-weight: 800; font-size: min(20vh, 11vw); line-height: 1; letter-spacing: .08em; }
+#reseau { color: var(--doux); }
+.carre { width: min(26vw, 44vh); flex: none; text-align: center; color: var(--doux); } #qr { width: 100%; border-radius: 1.4vh; margin-bottom: 1.4vh; }
+
+.plaque { background: var(--plaque); border-radius: 1.8vh; padding: 1.6vh 2vh; }
+.plaque span, .plaque small { color: var(--doux); }
+#gauche { position: absolute; left: var(--bord); top: var(--bord); width: 40vh; display: grid; gap: 1.4vh; }
+.principal > p:first-child { display: flex; align-items: baseline; justify-content: space-between; } #allure { font-size: 12vh; line-height: 1; letter-spacing: -.03em; }
+.deux { display: flex; justify-content: space-between; margin-top: 1vh; white-space: nowrap; } .deux b { font-size: 4.2vh; line-height: 1; color: var(--texte); } #coeur { font-style: normal; color: #64748b; } #zone { font-size: 1.8vh; }
+#haut { position: absolute; right: var(--bord); top: var(--bord); display: flex; gap: 4vh; padding: 1.6vh 3vh; }
+#haut b { display: block; font-size: 5.6vh; line-height: 1.05; white-space: nowrap; }
+#fantome b { display: block; font-size: 3.2vh; line-height: 1.2; } #fantome.devant b { color: #4ade80; } #fantome.derriere b { color: #fca5a5; }
+#seance { position: absolute; right: var(--bord); top: 17vh; width: 48vh; } #seance > p:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 2vh; } #etape { color: var(--texte); font-weight: 700; } #decompte { font-size: 5.6vh; line-height: 1; } #cible { color: var(--doux); }
+.barre { height: 1vh; margin-top: 1.2vh; border-radius: 1vh; background: #334155; overflow: hidden; } .barre i { display: block; height: 100%; background: var(--accent); }
+#bas { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bande); padding: 1.2vh var(--bord) 2.6vh; border-radius: 0; background: var(--fond); display: flex; flex-direction: column; } #bas p { display: flex; justify-content: space-between; gap: 3vh; } #parcours { color: var(--texte); font-weight: 700; } #profil { display: block; width: 100%; flex: 1; min-height: 0; margin-top: .6vh; }
+#note { position: absolute; left: 50%; bottom: 21vh; transform: translateX(-50%); max-width: 80vw; padding: 1.2vh 3vh; border-radius: 1.8vh; background: #fbbf24; color: #1c1200; font-weight: 700; text-align: center; } #note:empty { display: none; }
+#boutons { position: absolute; right: var(--bord); bottom: 19vh; display: flex; gap: 1vh; transition: opacity .3s; }
+#boutons button { border: 0; border-radius: 1.2vh; padding: 1vh 1.8vh; background: var(--plaque); color: var(--texte); font: inherit; cursor: pointer; } #boutons button:hover { background: #1e293b; } button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.calme #course { cursor: none; } .calme #boutons:not(:focus-within) { opacity: 0; }
+#credit { position: absolute; right: var(--bord); bottom: .3vh; font-size: 11px; color: rgba(255, 255, 255, .75); text-shadow: 0 1px 2px #000; }
+@media (max-aspect-ratio: 11/10) { #attente { flex-direction: column; justify-content: center; } #haut { top: 26vh; gap: 2vh; } #haut b { font-size: 4vh; } #seance { top: 38vh; } }
