@@ -109,8 +109,7 @@ function note() {
   const silent = Date.now() - (tickAt || setupAt) > 6000;
   let t = '';
   if (tick && tick.done) t = `🎉 Parcours terminé en ${clock(tick.t)}`;
-  else if (silent) t = net.status === 'on' ? 'Téléphone injoignable. L’affichage reprendra tout seul ; le tapis n’est pas touché.' : 'Réseau perdu sur le PC, je réessaie… Le tapis n’est pas touché.';
-  else if (tick && tick.hidden) t = 'Rouvrez l’appli sur le téléphone : la course y est suspendue.';
+  else if (silent) t = net.status === 'on' ? 'Le téléphone ne répond plus : rouvrez l’appli. L’affichage reprendra tout seul ; le tapis n’est pas touché.' : 'Réseau perdu sur le PC, je réessaie… Le tapis n’est pas touché.';
   else if (tick && !tick.run) t = ran(tick) >= 1 ? 'En pause' : 'Prêt. Lancez la course sur le téléphone.';
   $('note').textContent = t;
 }
