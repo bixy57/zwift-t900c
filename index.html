@@ -573,6 +573,14 @@
 <main>
   <!-- TAB 1: COURSE -->
   <section id="tab-run" class="tab-pane active">
+    <div class="card" id="rescueCard" hidden>
+      <strong>Course interrompue</strong>
+      <p id="rescueText" style="font-size:0.85rem;margin:6px 0 10px;"></p>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="resumeRescue()">↻ Reprendre</button>
+        <button class="btn" onclick="dropRescue()">Effacer</button>
+      </div>
+    </div>
     <div class="scene-card">
       <div class="scene-top-bar">
         <div id="routeTitle" style="font-weight:700;">10 km — Parcours Vallonné</div>
@@ -1546,6 +1554,7 @@
   let domyosResponseWaiter = null;
   let domyosLastPacket = null;
   let domyosIncomplete = false;
+  let domyosIncompleteAt = 0;
   let domyosPollTick = 0;
   let domyosBusy = 0;
 
@@ -1572,7 +1581,7 @@
           const part = arr.slice(i, i + 20);
           const last = i + 20 >= arr.length;
           const waiter = last ? waitDomyosResponse(300) : null;
-          await rawWrite(part);
+          await withTimeout(rawWrite(part), 4000, 'Écriture');
           logBLE(`TX → ${toHex(part)}${label && last ? '  // ' + label : ''}`);
           if (waiter) await waiter;
         }
@@ -1646,7 +1655,8 @@
 
   // Appelé toutes les 500 ms : affichage console 1 fois/s, sinon "noOp" pour recevoir la télémétrie
   async function sendDomyosPoll() {
-    if (domyosIncomplete || domyosBusy > 2) return;
+    // La fin d'une trame peut se perdre : sans ce délai, on n'interrogerait plus jamais le tapis
+    if ((domyosIncomplete && Date.now() - domyosIncompleteAt < 1500) || domyosBusy > 2) return;
     domyosPollTick++;
     if (domyosPollTick % 2 === 0) return writeDomyosBytes(domyosDisplayFrame(), 'affichage');
     return writeDomyosBytes(DOMYOS.noOp, 'noOp');
@@ -1687,7 +1697,7 @@
   }
 
   function rampStep() {
-    if (!bleConnected) { stopSpeedRamp(); return; }
+    if (!bleConnected || bleSilent()) { stopSpeedRamp(); return; } // jamais de vitesse à l'aveugle
     const diff = speedRamp.target - speedRamp.current;
     const step = Math.sign(diff) * Math.min(RAMP_STEP, Math.abs(diff));
     speedRamp.current = Math.round((speedRamp.current + step) * 10) / 10;
@@ -1755,7 +1765,7 @@
     domyosLastPacket = val;
 
     if (val.length !== 26) {
-      if (val.length === 20 && val[0] === 0xF0 && (val[1] === 0xBC || val[1] === 0xDB)) domyosIncomplete = true;
+      if (val.length === 20 && val[0] === 0xF0 && (val[1] === 0xBC || val[1] === 0xDB)) { domyosIncomplete = true; domyosIncompleteAt = Date.now(); }
       return;
     }
 
@@ -1977,13 +1987,15 @@
   }
 
   async function toggleBLE(showAll = false) {
+    if (relink.on) { stopRelink(); updateBLEUI(); logBLE('Reconnexion abandonnée.'); return; }
     if (bleConnecting) {
       logBLE('Connexion déjà en cours, patientez...');
       return;
     }
     if (bleConnected) {
-      if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
-      onBLEDisconnected();
+      const d = bleDevice;
+      onBLEDisconnected(); // demandé ici : pas de reconnexion
+      if (d && d.gatt.connected) d.gatt.disconnect();
       return;
     }
 
@@ -2010,66 +2022,7 @@
       bleDevice = await navigator.bluetooth.requestDevice(options);
 
       bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
-      bleConnecting = true;
-      setBLEButtonText('Connexion…');
-      logBLE(`Appareil choisi : ${bleDevice.name || '(sans nom)'} (id ${bleDevice.id}). Connexion GATT...`);
-      bleServer = await connectGattWithRetry(bleDevice, 3);
-      logBLE('GATT connecté. Recherche des services...');
-      setBLEButtonText('Services…');
-
-      // 1) Protocole Domyos historique (UART Microchip), 2) sinon FTMS standard
-      let uart = null;
-      try { uart = await bleServer.getPrimaryService(BLE_SERVICE_UUID); } catch (e) { uart = null; }
-
-      if (uart) {
-        bleProtocol = 'domyos';
-        bleNotifyChar = await uart.getCharacteristic(BLE_NOTIFY_UUID);
-        bleWriteChar = await uart.getCharacteristic(BLE_WRITE_UUID);
-        await bleNotifyChar.startNotifications();
-        bleNotifyChar.addEventListener('characteristicvaluechanged', parseDomyosNotification);
-
-        logBLE('Service UART trouvé, notifications actives.');
-        bleConnected = true;
-        bleConnecting = false;
-        updateBLEUI();
-        logBLE('Connecté (protocole Domyos UART) ! Envoi du handshake...');
-        await sendDomyosHandshake();
-
-        if (pollInterval) clearInterval(pollInterval);
-        pollInterval = setInterval(() => {
-          if (bleConnected && bleProtocol === 'domyos') sendDomyosPoll();
-        }, 500);
-      } else {
-        let ftms = null;
-        try { ftms = await bleServer.getPrimaryService(FTMS_SERVICE_UUID); } catch (e) { ftms = null; }
-        if (!ftms) {
-          await logAvailableServices();
-          throw new Error("ni le service Domyos UART ni le service FTMS n'ont été trouvés sur cet appareil. Est-ce bien le tapis ?");
-        }
-        bleProtocol = 'ftms';
-        bleNotifyChar = await ftms.getCharacteristic(FTMS_TREADMILL_DATA_UUID);
-        await bleNotifyChar.startNotifications();
-        bleNotifyChar.addEventListener('characteristicvaluechanged', parseFTMSTreadmillData);
-        try {
-          ftmsControlChar = await ftms.getCharacteristic(FTMS_CONTROL_POINT_UUID);
-          try {
-            await ftmsControlChar.startNotifications();
-            ftmsControlChar.addEventListener('characteristicvaluechanged', (ev) => {
-              logBLE(`FTMS CP ← ${toHex(new Uint8Array(ev.target.value.buffer))}`);
-            });
-          } catch (e) { /* indications non supportées : on continue */ }
-        } catch (e) {
-          ftmsControlChar = null;
-          logBLE("FTMS : pas de point de contrôle, l'inclinaison ne pourra pas être pilotée.");
-        }
-
-        bleConnected = true;
-        bleConnecting = false;
-        updateBLEUI();
-        logBLE('Connecté (protocole FTMS standard) !');
-        if (ftmsControlChar) await writeFTMS([0x00]); // demande de contrôle
-      }
-
+      await linkTreadmill(3, false);
     } catch (err) {
       bleConnecting = false;
       if (err && err.name === 'NotFoundError' && /cancel/i.test(err.message)) {
@@ -2085,6 +2038,103 @@
   }
 
   let bleConnecting = false;
+
+  async function linkTreadmill(attempts, again) {
+    bleConnecting = true;
+    domyosLastPacket = null; domyosIncomplete = false;
+    setBLEButtonText('Connexion…');
+    logBLE(`Appareil choisi : ${bleDevice.name || '(sans nom)'} (id ${bleDevice.id}). Connexion GATT...`);
+    bleServer = await connectGattWithRetry(bleDevice, attempts);
+    logBLE('GATT connecté. Recherche des services...');
+    setBLEButtonText('Services…');
+
+    // 1) Protocole Domyos historique (UART Microchip), 2) sinon FTMS standard
+    let uart = null;
+    try { uart = await bleServer.getPrimaryService(BLE_SERVICE_UUID); } catch (e) { uart = null; }
+
+    if (uart) {
+      bleProtocol = 'domyos';
+      bleNotifyChar = await uart.getCharacteristic(BLE_NOTIFY_UUID);
+      bleWriteChar = await uart.getCharacteristic(BLE_WRITE_UUID);
+      await bleNotifyChar.startNotifications();
+      bleNotifyChar.addEventListener('characteristicvaluechanged', parseDomyosNotification);
+
+      logBLE('Service UART trouvé, notifications actives.');
+      bleConnected = true; bleSpeedAt = Date.now();
+      bleConnecting = false;
+      updateBLEUI();
+      if (again) {
+        // La bande tourne peut-être : on écoute d'abord, la mise en route seulement si le tapis reste muet
+        const at = Date.now();
+        setTimeout(() => { if (bleConnected && bleSpeedAt <= at) sendDomyosHandshake(); }, 3000);
+      } else {
+        logBLE('Connecté (protocole Domyos UART) ! Envoi du handshake...');
+        await sendDomyosHandshake();
+      }
+
+      if (pollInterval) clearInterval(pollInterval);
+      pollInterval = setInterval(() => {
+        if (bleConnected && bleProtocol === 'domyos') sendDomyosPoll();
+      }, 500);
+    } else {
+      let ftms = null;
+      try { ftms = await bleServer.getPrimaryService(FTMS_SERVICE_UUID); } catch (e) { ftms = null; }
+      if (!ftms) {
+        await logAvailableServices();
+        throw new Error("ni le service Domyos UART ni le service FTMS n'ont été trouvés sur cet appareil. Est-ce bien le tapis ?");
+      }
+      bleProtocol = 'ftms';
+      bleNotifyChar = await ftms.getCharacteristic(FTMS_TREADMILL_DATA_UUID);
+      await bleNotifyChar.startNotifications();
+      bleNotifyChar.addEventListener('characteristicvaluechanged', parseFTMSTreadmillData);
+      try {
+        ftmsControlChar = await ftms.getCharacteristic(FTMS_CONTROL_POINT_UUID);
+        try {
+          await ftmsControlChar.startNotifications();
+          ftmsControlChar.addEventListener('characteristicvaluechanged', (ev) => {
+            logBLE(`FTMS CP ← ${toHex(new Uint8Array(ev.target.value.buffer))}`);
+          });
+        } catch (e) { /* indications non supportées : on continue */ }
+      } catch (e) {
+        ftmsControlChar = null;
+        logBLE("FTMS : pas de point de contrôle, l'inclinaison ne pourra pas être pilotée.");
+      }
+
+      bleConnected = true; bleSpeedAt = Date.now();
+      bleConnecting = false;
+      updateBLEUI();
+      logBLE('Connecté (protocole FTMS standard) !');
+      if (ftmsControlChar) await writeFTMS([0x00]); // demande de contrôle
+    }
+  }
+
+  /* Liaison coupée sans qu'on l'ait demandé : on la rétablit tout seul, même derrière une autre appli.
+     La course reprend quand le tapis redonne une vitesse ; aucune consigne n'est envoyée avant. */
+  const RELINK_MAX_MS = 15 * 60000;
+  const relink = { on: false, id: 0 };
+  function stopRelink() { relink.on = false; relink.id++; }
+  async function startRelink() {
+    const id = ++relink.id, start = Date.now();
+    relink.on = true;
+    while (relink.on && id === relink.id && Date.now() - start < RELINK_MAX_MS) {
+      setBLEButtonText('Reconnexion…');
+      try {
+        await linkTreadmill(1, true);
+        if (id !== relink.id) { bleDevice.gatt.disconnect(); return; }
+        relink.on = false;
+        logBLE('Tapis reconnecté.');
+        speak('Tapis reconnecté.', true);
+        return;
+      } catch (e) {
+        bleConnecting = false;
+        logBLE(`Reconnexion : ${e.message}`);
+      }
+      if (id !== relink.id) return;
+      setBLEButtonText('Reconnexion…');
+      await new Promise(ok => setTimeout(ok, 2000));
+    }
+    if (id === relink.id) { relink.on = false; updateBLEUI(); }
+  }
 
   function setBLEButtonText(t) {
     const txt = document.getElementById('bleBtnText');
@@ -2179,15 +2229,16 @@
     await writeFTMS([0x03, v & 0xFF, (v >> 8) & 0xFF]);
   }
 
-  function onBLEDisconnected() {
+  function onBLEDisconnected(ev) {
     if (bleConnecting) { logBLE('Déconnexion pendant la tentative de connexion.'); return; }
-    const lost = bleConnected && state.running;
+    if (!bleConnected) return; // déjà traité
+    const lost = state.running;
     bleConnected = false;
     // Sans mesure du tapis, la course s'arrête au lieu d'avancer toute seule à la dernière vitesse
     if (lost) {
       state.running = false; state.speedKmh = 0;
       updateRunButton();
-      speak('Liaison avec le tapis perdue. La course est en pause.', true);
+      speak(ev ? 'Liaison avec le tapis perdue. Je le reconnecte.' : 'Tapis déconnecté. La course est en pause.', true);
     }
     bleProtocol = null;
     ftmsControlChar = null;
@@ -2196,6 +2247,7 @@
     if (pollInterval) clearInterval(pollInterval);
     updateBLEUI();
     logBLE('Tapis déconnecté.');
+    if (ev) startRelink();
   }
 
   function updateBLEUI() {
@@ -2319,6 +2371,7 @@
   }
 
   function resetSession() {
+    if (state.distanceM > 0) dropRescue();
     state.running = false;
     if (!bleConnected) state.speedKmh = 0;
     state.distanceM = 0;
@@ -3786,7 +3839,7 @@ ${pts}
     const now = performance.now(), dt = (now - lastTs) / 1000;
     if (dt <= 0) return;
     lastTs = now;
-    if (dt > LONG_GAP_S) openGap(dt);
+    if (dt > LONG_GAP_S || (!gap.sec && bleSilent())) openGap(dt);
     else if (gap.sec) gap.sec += dt; // rien n'est envoyé au tapis tant qu'il n'a pas redonné sa vitesse
     else for (let left = dt; left > 0; left -= 0.5) advanceRace(Math.min(left, 0.5));
     settleGap();
@@ -3858,6 +3911,7 @@ ${pts}
      Le tapis a continué à la dernière consigne. On n'ajoute la distance que s'il est resté relié
      et tourne encore, à la plus petite des vitesses mesurées avant et après. */
   const gap = { sec: 0, speed: 0, at: 0, ble: false };
+  const bleSilent = () => bleConnected && Date.now() - bleSpeedAt > 6000;
   function openGap(sec) {
     if (!state.running || state.speedKmh <= 0.1) return;
     stopSpeedRamp();
@@ -3865,15 +3919,14 @@ ${pts}
   }
   function settleGap() {
     if (!gap.sec) return;
-    const waited = Date.now() - gap.at;
-    if (gap.ble && bleConnected) {
-      // Les mesures reçues pendant la première seconde peuvent dater d'avant le gel
-      if (waited < 10000 && bleSpeedAt < gap.at + 1000) return;
-      if (bleSpeedAt < gap.at + 1000) gap.speed = 0;
+    // Les mesures reçues pendant la première seconde peuvent dater d'avant le gel
+    if (gap.ble && bleConnected && bleSpeedAt < gap.at + 1000) {
+      if (Date.now() - gap.at > 10000) setMiniNote('Le tapis ne répond plus. La distance reprendra dès qu’il redonnera sa vitesse.');
+      return;
     }
     const sec = gap.sec, kmh = gap.ble && !bleConnected ? 0 : Math.min(gap.speed, state.speedKmh);
     gap.sec = 0;
-    if (kmh <= 0.2) { setMiniNote(`L’appli a été gelée ${formatTime(sec)} par Android. Distance non ajoutée : le tapis ne tournait plus ou n’était plus relié.`); return; }
+    if (kmh <= 0.2) { setMiniNote(`Tapis sans réponse pendant ${formatTime(sec)}. Distance non ajoutée : le tapis ne tournait plus ou n’était plus relié.`); return; }
     const from = state.distanceM, real = state.speedKmh;
     state.speedKmh = kmh;
     for (let left = sec; left > 0 && !routeOver(); left--) {
@@ -3883,8 +3936,58 @@ ${pts}
     state.speedKmh = real;
     if (state.route) skipCoachClimbs(routePos());
     checkArrival();
-    setMiniNote(`L’appli a été gelée ${formatTime(sec)} par Android : ${fmtKm(state.distanceM - from, 2)} km ajoutés, à ${kmh.toFixed(1)} km/h. La pente n’a pas suivi pendant ce temps.`);
+    setMiniNote(`Tapis sans réponse pendant ${formatTime(sec)} : ${fmtKm(state.distanceM - from, 2)} km ajoutés, à ${kmh.toFixed(1)} km/h. La pente n’a pas suivi pendant ce temps.`);
   }
+
+  /* ---------- Course en cours, gardée sur le téléphone ----------
+     Android peut fermer l'appli derrière Netflix : au retour, on propose de reprendre. */
+  const RESCUE_KEY = 'zwift_t900c_encours_v1', RESCUE_ROUTE_KEY = 'zwift_t900c_encours_route_v1';
+  const RESCUE_MAX_MS = 6 * 3600000;
+  const rescue = { at: 0, route: null, found: null };
+  function dropRescue() {
+    localStorage.removeItem(RESCUE_KEY); localStorage.removeItem(RESCUE_ROUTE_KEY);
+    rescue.route = rescue.found = null;
+    renderRescue();
+  }
+  function saveRescue() {
+    if (state.distanceM < 50 || !state.route) return;
+    rescue.at = Date.now();
+    try {
+      if (rescue.route !== state.route) { localStorage.setItem(RESCUE_ROUTE_KEY, JSON.stringify(state.route)); rescue.route = state.route; }
+      const { distanceM, skipM, moved, elevShift, elapsedSec, elevGainM } = state;
+      const { def, idx, stepStartDist, stepStartTime, done } = workout;
+      localStorage.setItem(RESCUE_KEY, JSON.stringify({ at: rescue.at, state: { distanceM, skipM, moved, elevShift, elapsedSec, elevGainM }, session, workout: def && { def, idx, stepStartDist, stepStartTime, done } }));
+      if (rescue.found) { rescue.found = null; renderRescue(); }
+    } catch (e) { /* mémoire pleine : la course continue quand même */ }
+  }
+  function findRescue() {
+    try {
+      const s = JSON.parse(localStorage.getItem(RESCUE_KEY)), route = JSON.parse(localStorage.getItem(RESCUE_ROUTE_KEY));
+      if (s && route && Date.now() - s.at < RESCUE_MAX_MS) rescue.found = { ...s, route };
+    } catch (e) { /* illisible : rien à reprendre */ }
+    renderRescue();
+  }
+  function renderRescue() {
+    const f = rescue.found;
+    document.getElementById('rescueCard').hidden = !f;
+    if (f) document.getElementById('rescueText').textContent = `${fmtKm(f.state.distanceM, 2)} km en ${formatTime(f.state.elapsedSec)}, sur « ${f.route.name} ».`;
+  }
+  function resumeRescue() {
+    const f = rescue.found;
+    if (!f) return;
+    const speed = state.speedKmh;
+    state.distanceM = 0; // sinon le chargement du parcours effacerait la course gardée
+    loadRoute(f.route);
+    Object.assign(state, f.state);
+    Object.assign(session, f.session);
+    if (f.workout) { Object.assign(workout, f.workout, { steps: buildWorkoutSteps(f.workout.def) }); renderWorkoutPanel(); }
+    if (bleConnected) { state.speedKmh = speed; if (speed > 0.2) state.running = true; }
+    skipCoachClimbs(routePos());
+    rescue.found = null;
+    renderRescue(); updateRunButton(); updateMetricsUI(); saveRescue();
+  }
+  for (const e of ['visibilitychange', 'freeze']) document.addEventListener(e, () => { if (document.hidden) saveRescue(); });
+  window.addEventListener('pagehide', saveRescue);
 
   function refreshUI(dt) {
     uiAccum += dt;
@@ -3902,6 +4005,7 @@ ${pts}
     if (sampleAccum >= 1) {
       sampleAccum = 0;
       updateWakeLock();
+      if (state.running && Date.now() - rescue.at > 10000) saveRescue();
       liveSamples.push({ hr: currentHR(), spd: state.speedKmh });
       if (liveSamples.length > 180) liveSamples.shift();
       drawLiveSpark();
@@ -3937,7 +4041,7 @@ ${pts}
       drawMini(); // le flux n'envoie une image que si le dessin change
       await playing;
       await mini.video.requestPictureInPicture();
-      setMiniNote('Mini-fenêtre ouverte. Passez sur Netflix et laissez-la dans un coin : la course et la pente continuent.');
+      setMiniNote('Mini-fenêtre ouverte. Passez sur Netflix et laissez-la visible. Si elle disparaît, Android gèle l’appli et le tapis peut s’arrêter : tenez la barre et revenez ici.');
     } catch (e) {
       logBLE(`Mini-fenêtre refusée (${e.name}) : ${e.message}`);
       setMiniNote('Android a refusé la mini-fenêtre. Autorisez « Picture-in-picture » (image dans l’image) pour Chrome dans les réglages d’Android, ou utilisez l’écran partagé.');
@@ -3952,9 +4056,15 @@ ${pts}
     setMiniNote('');
     // Fermée pendant qu'on est ailleurs : la pente va s'arrêter de suivre, il faut le dire
     setTimeout(() => {
-      if (document.hidden && state.running && !miniOpen()) speak('Mini-fenêtre fermée. Revenez dans l’appli pour que la pente suive le parcours.', true, true);
+      if (document.hidden && state.running && !miniOpen()) speak('Attention, mini-fenêtre fermée. Le tapis peut s’arrêter. Revenez dans l’appli.', true, true);
     }, 1500);
   }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !state.running || miniOpen() || !document.pictureInPictureEnabled) return;
+    setTimeout(() => {
+      if (document.hidden && state.running && !miniOpen()) speak('Attention, sans la mini-fenêtre, le tapis peut s’arrêter. Revenez dans l’appli.', true, true);
+    }, 4000);
+  });
   function updateMini() { if (miniOpen()) drawMini(); }
 
   function drawMini() {
@@ -4019,6 +4129,7 @@ ${pts}
   loadRoute(generateRoute(10, 'rolling'));
   renderHistory();
   renderMini();
+  findRescue();
   requestAnimationFrame(tick);
   startMetronome();
 </script>
