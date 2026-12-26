@@ -417,10 +417,10 @@
     .pc-box > .btn, #pcStop { width: 100%; margin-top: 10px; } .pc-err { color: #fca5a5; margin: 8px 0 0; } .pc-err:empty { display: none; }
     .hr-btn.connected { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
 
-    /* Vue extérieure : photos réelles du parcours / vidéo */
+    /* Vue extérieure : décor 3D / vidéo du téléphone */
     .outdoor-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; background: #000; overflow: hidden; }
     .outdoor-wrap:fullscreen { aspect-ratio: auto; max-height: none; width: 100vw; height: 100vh; }
-    .outdoor-wrap canvas, .outdoor-wrap .ov-layer, .outdoor-wrap .ov-layer iframe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
+    .outdoor-wrap canvas, .outdoor-wrap .ov-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
     .outdoor-wrap video.ov-layer { object-fit: cover; background: #000; }
     .ov-hud { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 3; }
     .ov-hud span { background: rgba(2, 6, 23, 0.62); color: #fff; border-radius: 8px; padding: 4px 8px; font-weight: 800; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
@@ -584,9 +584,7 @@
         <span id="modeBadge" class="badge sim">MODE SIMULATION</span>
       </div>
       <div id="outdoorWrap" class="outdoor-wrap" style="display:none;">
-        <canvas id="realCanvas"></canvas>
         <canvas id="decorCanvas" style="display:none;"></canvas>
-        <div id="ytBox" class="ov-layer" style="display:none;"><div id="ytHolder"></div></div>
         <video id="localVideo" class="ov-layer" playsinline loop muted style="display:none;"></video>
         <div class="ov-hud" id="ovHud"></div>
         <div class="ov-note" id="ovNote"></div>
@@ -661,6 +659,22 @@
         <button class="btn btn-danger" onclick="resetSession()">↺ Reset</button>
       </div>
 
+      <div class="sim-controls">
+        <div class="control-label">
+          <span>📍 Position sur le parcours</span>
+          <span id="posLabel">km 0,00 / 10,0</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="moveOnRoute(-1000)">− 1 km</button>
+          <div class="pace-input" style="flex:1.6;">
+            <input type="text" id="posInput" inputmode="decimal" placeholder="km 5" maxlength="6" aria-label="Aller au kilomètre" />
+            <button class="btn btn-sm btn-primary" onclick="applyPosInput()">Y aller</button>
+          </div>
+          <button class="btn btn-sm" onclick="moveOnRoute(1000)">+ 1 km</button>
+        </div>
+        <small id="posMsg" role="status" style="color:var(--muted);"></small>
+      </div>
+
       <div class="sim-controls" id="simControls">
         <div class="control-label">
           <span>Commandes Simulation (quand T900C non connecté)</span>
@@ -697,10 +711,7 @@
     <div class="card" id="outdoorCard">
       <h3>🌳 Vue extérieure</h3>
       <div class="btn-row ov-modes">
-        <button class="btn btn-sm" data-ov="off" onclick="setOutdoorMode('off')">🎮 Animation</button>
         <button class="btn btn-sm" data-ov="3d" onclick="setOutdoorMode('3d')">🏙️ Décor 3D</button>
-        <button class="btn btn-sm" data-ov="photos" onclick="setOutdoorMode('photos')">📷 Photos réelles</button>
-        <button class="btn btn-sm" data-ov="yt" onclick="setOutdoorMode('yt')">▶️ YouTube</button>
         <button class="btn btn-sm" data-ov="local" onclick="setOutdoorMode('local')">📁 Ma vidéo</button>
       </div>
 
@@ -735,35 +746,6 @@
           </select>
         </div>
         <small>Demande du réseau au premier passage (Wi-Fi conseillé). Les façades en relief et les pavés s'affichent sur ordinateur ; en automatique, la qualité baisse seule si l'image saccade.</small>
-      </div>
-
-      <div class="ov-panel" id="ovPanel-photos" style="display:none;">
-        Les vraies photos de rue du parcours (Panoramax : photos 360° de l'IGN et des contributeurs, gratuites) défilent au rythme de vos foulées, orientées dans le sens de la course.
-        Marche avec les parcours Cuvry / Moselle et les GPX importés. Là où personne n'a photographié la rue, la dernière photo reste affichée.
-        <div class="toggle-row" style="margin-top:6px;">
-          <span>Une photo tous les</span>
-          <select id="ovSpacing" style="width:120px;" onchange="saveOutdoorSetting('spacing', +this.value)">
-            <option value="15">15 m (fluide)</option>
-            <option value="25">25 m</option>
-            <option value="40">40 m</option>
-            <option value="70">70 m (économe)</option>
-          </select>
-        </div>
-        <small>≈ 150 Ko par photo : en Wi-Fi c'est idéal, en 4G comptez ~5 à 10 Mo par km.</small>
-      </div>
-
-      <div class="ov-panel" id="ovPanel-yt" style="display:none;">
-        Vidéos de vraie course à pied, filmées en courant à allure constante (vitesse indiquée par le coureur). Elles avancent quand le tapis tourne, s'arrêtent avec lui et suivent votre vitesse.
-        <div class="route-list" id="ovCatalog" style="margin-top:8px;"></div>
-        <details style="margin-top:8px;">
-          <summary>Autre vidéo YouTube (lien)</summary>
-          <div class="pace-input" style="margin-top:6px;">
-            <input type="text" id="ovYtUrl" placeholder="https://youtu.be/…" />
-            <button class="btn btn-sm" onclick="pasteYouTube()">📋</button>
-            <button class="btn btn-sm btn-primary" onclick="loadYouTubeFromInput()">OK</button>
-          </div>
-          <small>Choisissez une vidéo filmée en courant, sans coupure. Réglez ensuite sa vitesse avec 🐢 / 🎯 / 🐇.</small>
-        </details>
       </div>
 
       <div class="ov-panel" id="ovPanel-local" style="display:none;">
@@ -1034,7 +1016,10 @@
     running: false,
     speedKmh: 0,
     simSpeedKmh: 9.5,
-    distanceM: 0,
+    distanceM: 0,      // distance courue
+    skipM: 0,          // décalage entre la distance courue et la position sur le parcours (« Aller au km »)
+    moved: false,      // position changée à la main : pas de record ni de fantôme pour cette course
+    elevShift: 0,      // garde l'altitude exportée continue malgré les changements de position
     elapsedSec: 0,
     elevGainM: 0,
     currentGrade: 0,
@@ -1127,6 +1112,47 @@
     resetSession();
     if (typeof renderRouteLists === 'function') renderRouteLists();
     if (typeof onOutdoorRouteChange === 'function') onOutdoorRouteChange();
+  }
+
+  /* Position sur le parcours : distance courue + décalage choisi avec « Aller au km ».
+     Pente, décor et arrivée suivent la position ; distance, allure et kilomètres annoncés restent ceux réellement courus. */
+  function routePos() { return state.distanceM + state.skipM; }
+  function goToRoutePos(m) {
+    if (!state.route) return;
+    const to = Math.max(0, Math.min(state.route.totalM - 100, m)), from = routePos();
+    if (Math.abs(to - from) < 1) return;
+    // rien de couru : simple choix du départ ; sinon la course garde la marque du déplacement
+    if (state.distanceM > 0) { state.moved = true; state.elevShift += routeElevAt(from) - routeElevAt(to); }
+    else state.moved = to > 0;
+    state.skipM = to - state.distanceM;
+    skipCoachClimbs(to);
+    renderGhostBar();
+    updateMetricsUI(); // la nouvelle pente part ensuite vers le tapis par paliers de 0,5 % (sendInclineSmooth)
+  }
+  function showPosMsg(t) { document.getElementById('posMsg').textContent = t; }
+  const fmtKm = (m, d) => (m / 1000).toFixed(d).replace('.', ',');
+  function moveOnRoute(delta) {
+    if (!state.route) return;
+    const to = routePos() + delta;
+    if (delta > 0 && to > state.route.totalM - 100) { showPosMsg('L’arrivée est à moins de 1 km.'); return; }
+    showPosMsg('');
+    goToRoutePos(to);
+  }
+  function applyPosInput() {
+    const el = document.getElementById('posInput'), txt = el.value.trim().replace(',', '.');
+    if (!state.route) return;
+    const max = Math.floor((state.route.totalM - 100) / 100) * 100;
+    if (!/^\d+(\.\d*)?$/.test(txt) || +txt * 1000 > max) { showPosMsg(`Tapez un kilomètre entre 0 et ${fmtKm(max, 1)}.`); return; }
+    showPosMsg('');
+    goToRoutePos(+txt * 1000);
+    el.value = '';
+    el.blur();
+  }
+  // Même parcours, profil plus précis : on garde le départ déjà choisi
+  function refreshRoute(route) {
+    const pos = routePos();
+    loadRoute(route);
+    goToRoutePos(pos);
   }
 
   function generateAndLoadRoute() {
@@ -1464,7 +1490,7 @@
       const prof = await fetchIGNProfile(def);
       // On ne remplace le profil que si la course n'a pas démarré entre-temps
       if (token === routeLoadToken && !in3D() && state.route && state.route.id === id && state.distanceM < 1 && !state.running) {
-        loadRoute(buildRouteFromProfile(def, prof, true));
+        refreshRoute(buildRouteFromProfile(def, prof, true));
         logBLE(`Profil IGN détaillé chargé pour « ${def.name} ».`);
       }
     } catch (e) {
@@ -1906,7 +1932,11 @@
     if (session.startedAt === null) session.startedAt = Date.now() - state.elapsedSec * 1000;
     session.track.push([Math.round(state.elapsedSec * 10) / 10, Math.round(state.distanceM * 10) / 10, currentHR(),
       Math.round(state.speedKmh * 10) / 10, Math.round((bleConnected ? state.treadmillIncline : state.currentGrade) * 10) / 10,
-      routeElevAt(state.distanceM)]);
+      trackElev()]);
+  }
+  function trackElev() {
+    const e = routeElevAt(routePos());
+    return e === null ? null : Math.round((e + state.elevShift) * 10) / 10;
   }
   // Altitude « virtuelle » du parcours à la distance d (pour l'export)
   function routeElevAt(d) {
@@ -2315,6 +2345,10 @@
     state.running = false;
     if (!bleConnected) state.speedKmh = 0;
     state.distanceM = 0;
+    state.skipM = 0;
+    state.moved = false;
+    state.elevShift = 0;
+    showPosMsg('');
     state.elapsedSec = 0;
     state.elevGainM = 0;
     state.currentGrade = 0;
@@ -2351,9 +2385,13 @@
     document.getElementById('mPace').textContent = formatPace(state.speedKmh);
     document.getElementById('mDist').textContent = (state.distanceM / 1000).toFixed(2);
     document.getElementById('mTime').textContent = formatTime(state.elapsedSec);
+    if (state.route) {
+      document.getElementById('posLabel').textContent = `km ${fmtKm(Math.min(routePos(), state.route.totalM), 2)} / ${fmtKm(state.route.totalM, 1)}`;
+      document.getElementById('mDistTotal').textContent = state.moved ? 'km courus' : `/ ${(state.route.totalM / 1000).toFixed(1)} km`;
+    }
     document.getElementById('mElev').textContent = Math.round(state.elevGainM);
 
-    const grades = getGradeAtDistance(state.distanceM);
+    const grades = getGradeAtDistance(routePos());
     state.currentGrade = grades.current;
     const wInc = typeof workoutIncline === 'function' ? workoutIncline() : null;
     if (wInc !== null) { state.currentGrade = bleConnected ? state.treadmillIncline : wInc; grades.current = state.currentGrade; }
@@ -2734,7 +2772,7 @@
   function ghostEnabled() { return localStorage.getItem(GHOST_ON_KEY) !== '0'; }
   function setGhostEnabled(on) { localStorage.setItem(GHOST_ON_KEY, on ? '1' : '0'); renderGhostBar(); }
   function currentGhost() {
-    if (!ghostEnabled() || !state.route) return null;
+    if (!ghostEnabled() || !state.route || state.moved) return null; // temps non comparables après un changement de position
     return getGhosts()[routeKey(state.route)] || null;
   }
 
@@ -2746,7 +2784,7 @@
 
   // Appelé à la sauvegarde d'une séance : garde la meilleure par parcours
   function maybeSaveGhost() {
-    if (!state.route || state.distanceM < 200 || session.track.length < 3) return false;
+    if (!state.route || state.moved || state.distanceM < 200 || session.track.length < 3) return false;
     const key = routeKey(state.route);
     const completed = state.distanceM >= state.route.totalM - 1;
     const pts = [];
@@ -2806,6 +2844,7 @@
     const g = state.route ? all[routeKey(state.route)] : null;
     const toggle = `<label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" ${ghostEnabled() ? 'checked' : ''} onchange="setGhostEnabled(this.checked)" style="accent-color:var(--accent);" />👻 Fantôme</label>`;
     if (!g) { el.innerHTML = `${toggle}<span>Pas encore de record sur ce parcours</span>`; return; }
+    if (state.moved) { el.innerHTML = `${toggle}<span>En pause : position changée sur le parcours</span>`; return; }
     const rec = g.completed ? `record ${formatTime(g.timeSec)} (${g.date})` : `meilleur : ${(g.distM / 1000).toFixed(2)} km en ${formatTime(g.timeSec)} (${g.date})`;
     el.innerHTML = `${toggle}<span id="ghostGapText">${rec}</span>`;
   }
@@ -2946,14 +2985,14 @@
     speak(t, true);
   });
   on('workoutDone', () => { if (coachCfg.workout) speak('Séance terminée. Bravo !', true); });
-  on('routeDone', () => speak(`Parcours terminé en ${sayDuration(state.elapsedSec)}. Bravo !`, true));
+  on('routeDone', () => speak(state.moved ? `Arrivée du parcours, après ${sayDuration(state.elapsedSec)} de course. Bravo !` : `Parcours terminé en ${sayDuration(state.elapsedSec)}. Bravo !`, true));
 
   // Appelé ~6 fois par seconde : côtes à venir et compte à rebours des efforts
   function coachTick() {
     if (!coachCfg.on || !state.running) return;
     if (state.route && coach.climbsFor !== state.route) { coach.climbs = computeClimbs(state.route); coach.climbsFor = state.route; }
     if (coachCfg.climbs && workoutIncline() === null) {
-      const d = state.distanceM;
+      const d = routePos();
       for (const c of coach.climbs) {
         if (!c.warned && d >= c.start - 300 && d < c.start) {
           c.warned = true;
@@ -2973,6 +3012,11 @@
         if (p.step.type === 'dist' && p.step.value >= 300 && p.remain <= 100) { coach.countdownDone = workout.idx; speak('Encore 100 mètres !'); }
       }
     }
+  }
+  // Après un changement de position : ni annonce ni « Sommet ! » pour les côtes déjà passées
+  function skipCoachClimbs(pos) {
+    coach.climbs = computeClimbs(state.route).map(c => ({ ...c, warned: pos >= c.start, topped: pos >= c.end }));
+    coach.climbsFor = state.route;
   }
   function resetCoach() { coach.climbsFor = null; coach.countdownDone = -1; }
 
@@ -3502,8 +3546,8 @@ ${pts}
     }
 
     // Borne kilométrique tous les 1000m (visuel)
-    const nextKm = Math.floor(state.distanceM / 1000) + 1;
-    const distToNextKm = (nextKm * 1000) - state.distanceM;
+    const nextKm = Math.floor(routePos() / 1000) + 1;
+    const distToNextKm = (nextKm * 1000) - routePos();
     if (distToNextKm < 120) {
       const signX = distToNextKm * 4.5;
       wCtx.fillStyle = '#e2e8f0';
@@ -3576,7 +3620,7 @@ ${pts}
     pCtx.stroke();
 
     // Position actuelle du coureur
-    const curX = toX(state.distanceM);
+    const curX = toX(routePos());
     pCtx.strokeStyle = '#f97316';
     pCtx.lineWidth = 2;
     pCtx.beginPath();
@@ -3599,269 +3643,29 @@ ${pts}
   }
 
   /* =========================================================
-     7z. VUE EXTÉRIEURE : PHOTOS RÉELLES DU PARCOURS (PANORAMAX) & VIDÉOS
-     - Photos : tracé du parcours calé sur les rues (OSM, piéton), puis photos de rue
-       Panoramax (API ouverte, sans clé) le long du tracé, recadrées dans le sens de la course.
-     - Vidéos : YouTube (vitesses discrètes 0,25 à 2) ou fichier local (vitesse continue),
-       lecture/pause et vitesse synchronisées sur le tapis.
+     7z. VUE EXTÉRIEURE : DÉCOR 3D DU PARCOURS, OU VIDÉO DU TÉLÉPHONE
+     - Décor 3D : vue par défaut. S'il ne peut pas s'afficher, l'animation simple (drawWorld) le remplace.
+     - Vidéo : fichier local, lecture/pause et vitesse synchronisées sur le tapis.
      ========================================================= */
   const OUTDOOR_KEY = 'zwift_t900c_outdoor_v1';
-  const PATHS_KEY = 'zwift_t900c_paths_v1';
-  const PHOTO_CHUNK_M = 400;
   function getOutdoorCfg() {
     let c = {};
     try { c = JSON.parse(localStorage.getItem(OUTDOOR_KEY) || '{}'); } catch (e) {}
-    return Object.assign({ mode: 'off', spacing: 25, decorView: 'chase', decorTime: 'auto', decorQuality: 'auto', filmedKmh: 10, sound: false, lastYt: null, byRoute: {} }, c);
+    return Object.assign({ decorView: 'chase', decorTime: 'auto', decorQuality: 'auto', filmedKmh: 10, sound: false }, c);
   }
   const outdoorCfg = getOutdoorCfg();
   function saveOutdoorCfg() { try { localStorage.setItem(OUTDOOR_KEY, JSON.stringify(outdoorCfg)); } catch (e) {} }
   function saveOutdoorSetting(k, v) {
     outdoorCfg[k] = v;
     saveOutdoorCfg();
-    if (k === 'spacing') resetPhotoFrames();
   }
 
-  const outdoor = {
-    mode: 'off', path: null, pathKey: null, chunks: {}, imgs: new Map(),
-    shown: null, prev: null, fadeAt: 0,
-    yt: null, ytReady: false, ytId: null, localUrl: null, rate: 1
-  };
-  const realCanvas = document.getElementById('realCanvas');
-  const rCtx = realCanvas.getContext('2d');
+  // flat : décor 3D indisponible, animation simple à la place
+  const outdoor = { mode: '3d', flat: false, localUrl: null, localName: null };
   const localVideo = document.getElementById('localVideo');
 
   function routeKey() { return state.route ? (state.route.id || state.route.name) : ''; }
-  function routeHasGeo() { return !!(state.route && (state.route.path || (state.route.id && REAL_ROUTES.some(r => r.id === state.route.id)))); }
   function setOutdoorStatus(t) { document.getElementById('ovStatus').textContent = t || ''; }
-
-  function fetchTimeout(url, ms) {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), ms);
-    return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t));
-  }
-
-  /* ---------- Géométrie du tracé ---------- */
-  function makePath(latlon) {
-    const pts = [];
-    let d = 0;
-    latlon.forEach((p, i) => {
-      if (i) d += haversineM(latlon[i - 1][0], latlon[i - 1][1], p[0], p[1]);
-      pts.push({ lat: p[0], lon: p[1], d });
-    });
-    return { pts, total: d || 1, snapped: false };
-  }
-  function pathPointAt(path, d) {
-    d = Math.max(0, Math.min(path.total, d));
-    const pts = path.pts;
-    let lo = 0, hi = pts.length - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].d <= d) lo = m; else hi = m; }
-    const a = pts[lo], b = pts[hi];
-    const f = b.d > a.d ? (d - a.d) / (b.d - a.d) : 0;
-    return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f };
-  }
-  function bearingDeg(a, b) {
-    const r = Math.PI / 180;
-    const y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
-    const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
-    return (Math.atan2(y, x) / r + 360) % 360;
-  }
-  function pathBearingAt(path, d) {
-    const d1 = Math.min(d + 25, path.total), d0 = Math.max(0, Math.min(d - 10, d1 - 35));
-    return bearingDeg(pathPointAt(path, d0), pathPointAt(path, d1));
-  }
-  function approxDistM(a, b) {
-    const dx = (b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180) * 111320;
-    const dy = (b.lat - a.lat) * 110540;
-    return Math.hypot(dx, dy);
-  }
-  function angleDiff(a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); }
-
-  // Tracé du parcours actif : GPX = points réels ; parcours Cuvry/Moselle = points de passage calés sur les rues (OSM, piéton).
-  async function ensureRoutePath() {
-    const r = state.route, key = routeKey();
-    if (outdoor.path && outdoor.pathKey === key) return outdoor.path;
-    outdoor.pathKey = key; outdoor.path = null; resetPhotoFrames();
-    if (!r) return null;
-    if (r.path && r.path.length > 1) { outdoor.path = makePath(r.path); outdoor.path.snapped = true; return outdoor.path; }
-    const def = r.id && REAL_ROUTES.find(x => x.id === r.id);
-    if (!def) return null;
-    const trace = def.trace && (await loadTraces())[def.id];
-    if (trace) { if (outdoor.pathKey === key) { outdoor.path = makePath(trace); outdoor.path.snapped = true; } return outdoor.path; }
-    let cache = {};
-    try { cache = JSON.parse(localStorage.getItem(PATHS_KEY) || '{}'); } catch (e) {}
-    if (cache[def.id]) { outdoor.path = makePath(cache[def.id]); outdoor.path.snapped = true; return outdoor.path; }
-    outdoor.path = makePath(def.wp.map(p => [p[0], p[1]]));
-    setOutdoorStatus('Calage du tracé sur les vraies rues…');
-    try {
-      const coords = def.wp.map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(';');
-      const res = await fetchTimeout('https://routing.openstreetmap.de/routed-foot/route/v1/driving/' + coords + '?overview=full&geometries=geojson', 15000);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const js = await res.json();
-      const g = js.routes && js.routes[0] && js.routes[0].geometry && js.routes[0].geometry.coordinates;
-      if (!g || g.length < 2) throw new Error('pas d’itinéraire');
-      const ll = g.map(c => [Math.round(c[1] * 1e5) / 1e5, Math.round(c[0] * 1e5) / 1e5]);
-      cache[def.id] = ll;
-      try { localStorage.setItem(PATHS_KEY, JSON.stringify(cache)); } catch (e) {}
-      if (outdoor.pathKey === key) { outdoor.path = makePath(ll); outdoor.path.snapped = true; resetPhotoFrames(); }
-      setOutdoorStatus('');
-    } catch (e) {
-      setOutdoorStatus('Tracé approximatif (calage sur les rues indisponible : ' + e.message + ').');
-    }
-    return outdoor.path;
-  }
-
-  /* ---------- Photos Panoramax le long du tracé ---------- */
-  function resetPhotoFrames() { outdoor.chunks = {}; }
-
-  async function loadPhotoChunk(k) {
-    const path = outdoor.path;
-    if (!path) return;
-    const d0 = k * PHOTO_CHUNK_M;
-    if (d0 > path.total) { outdoor.chunks[k] = []; return; }
-    outdoor.chunks[k] = { loading: true };
-    const d1 = Math.min(path.total, d0 + PHOTO_CHUNK_M);
-    const sp = outdoorCfg.spacing || 25;
-    const samples = [];
-    for (let d = d0; d < d1; d += sp) samples.push(Object.assign({ d }, pathPointAt(path, d)));
-    const m = 0.0004;
-    const lats = samples.map(s => s.lat), lons = samples.map(s => s.lon);
-    const bbox = [Math.min(...lons) - m, Math.min(...lats) - m, Math.max(...lons) + m, Math.max(...lats) + m].map(v => v.toFixed(5)).join(',');
-    try {
-      const res = await fetchTimeout('https://api.panoramax.xyz/api/search?limit=500&bbox=' + bbox, 20000);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const js = await res.json();
-      const feats = (js.features || []).map(f => {
-        const p = f.properties || {}, a = f.assets || {};
-        const io = p['pers:interior_orientation'] || {};
-        const prod = p['geovisio:producer'];
-        return {
-          id: f.id, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1],
-          az: +(p['view:azimuth'] || 0), fov: +(io.field_of_view || 0),
-          url: (a.sd || a.hd || a.thumb || {}).href, date: p.datetime,
-          who: Array.isArray(prod) ? prod.join(', ') : (prod || '')
-        };
-      }).filter(f => f.url && f.lat && f.lon);
-      const frames = [];
-      for (const s of samples) {
-        const brg = pathBearingAt(path, s.d);
-        let best = null, bestScore = 1e9;
-        for (const f of feats) {
-          const dist = approxDistM(s, f);
-          if (dist > 35) continue;
-          const pano = f.fov >= 359;
-          if (!pano && angleDiff(f.az, brg) > 60) continue;
-          const score = dist + (pano ? 0 : 6);
-          if (score < bestScore) { bestScore = score; best = f; }
-        }
-        const last = frames[frames.length - 1];
-        if (last && last.f && best && last.f.id === best.id) continue;
-        if (last && !last.f && !best) continue;
-        frames.push({ d: s.d, f: best });
-      }
-      if (outdoor.path === path) outdoor.chunks[k] = frames;
-    } catch (e) {
-      if (outdoor.path === path) outdoor.chunks[k] = { err: e.name === 'AbortError' ? 'délai dépassé' : e.message, at: Date.now() };
-    }
-  }
-
-  function getPhoto(f) {
-    let img = outdoor.imgs.get(f.id);
-    if (!img) {
-      img = new Image();
-      img.decoding = 'async';
-      img.src = f.url;
-      outdoor.imgs.set(f.id, img);
-      if (outdoor.imgs.size > 40) outdoor.imgs.delete(outdoor.imgs.keys().next().value);
-    }
-    return img;
-  }
-  function photoReady(img) { return img && img.complete && img.naturalWidth > 0; }
-
-  // Dessine la photo : une photo 360° est recadrée (~95°) dans la direction de la course ; « zoom » = impression d'avancer.
-  function drawPhoto(ctx, img, f, brg, W, H, zoom, alpha) {
-    const iw = img.naturalWidth, ih = img.naturalHeight;
-    ctx.globalAlpha = alpha;
-    if (f.fov >= 359 && iw >= ih * 1.8) {
-      const sw = iw * (95 / zoom) / 360;
-      const sh = Math.min(ih, sw * H / W);
-      const rel = ((brg - f.az) % 360 + 540) % 360 - 180;
-      let sx = iw / 2 + rel / 360 * iw - sw / 2;
-      sx = ((sx % iw) + iw) % iw;
-      const sy = Math.max(0, Math.min(ih - sh, ih / 2 - sh / 2));
-      if (sx + sw <= iw) ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
-      else {
-        const w1 = iw - sx, x1 = W * w1 / sw;
-        ctx.drawImage(img, sx, sy, w1, sh, 0, 0, x1 + 0.5, H);
-        ctx.drawImage(img, 0, sy, sw - w1, sh, x1, 0, W - x1, H);
-      }
-    } else {
-      const s = Math.max(W / iw, H / ih) * zoom;
-      ctx.drawImage(img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function drawOutdoorPhotos() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = Math.max(1, Math.floor(realCanvas.clientWidth * dpr)), H = Math.max(1, Math.floor(realCanvas.clientHeight * dpr));
-    if (realCanvas.width !== W || realCanvas.height !== H) { realCanvas.width = W; realCanvas.height = H; }
-    const ctx = rCtx;
-    ctx.fillStyle = '#0b1120';
-    ctx.fillRect(0, 0, W, H);
-    const note = document.getElementById('ovNote');
-    const msg = t => {
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = `${Math.round(14 * dpr)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      t.split('\n').forEach((l, i) => ctx.fillText(l, W / 2, H / 2 + (i - 0.5) * 20 * dpr));
-    };
-    const path = outdoor.path;
-    if (!path) {
-      note.textContent = '';
-      msg(routeHasGeo() ? 'Chargement du tracé…' : 'Choisissez un parcours Cuvry / Moselle\nou importez un GPX pour voir les vraies rues.');
-      return;
-    }
-    const total = (state.route && state.route.totalM) || path.total;
-    const dNat = Math.min(path.total, state.distanceM * path.total / total);
-    const k = Math.floor(dNat / PHOTO_CHUNK_M);
-    for (const i of [k, k + 1]) {
-      const c = outdoor.chunks[i];
-      if (!c || (c.err && Date.now() - c.at > 20000)) loadPhotoChunk(i);
-    }
-    const cur = outdoor.chunks[k];
-    let fr = null, next = null;
-    if (Array.isArray(cur)) {
-      for (const f of cur) { if (f.d <= dNat) fr = f; else { next = f; break; } }
-      if (!next && Array.isArray(outdoor.chunks[k + 1])) next = outdoor.chunks[k + 1][0] || null;
-      // Préchargement des prochaines photos
-      const upcoming = cur.concat(Array.isArray(outdoor.chunks[k + 1]) ? outdoor.chunks[k + 1] : []).filter(f => f.d > dNat && f.f).slice(0, 3);
-      upcoming.forEach(f => getPhoto(f.f));
-    }
-    if (fr && fr.f && (!outdoor.shown || outdoor.shown.f.id !== fr.f.id)) {
-      const img = getPhoto(fr.f);
-      if (photoReady(img)) { outdoor.prev = outdoor.shown; outdoor.shown = fr; outdoor.fadeAt = performance.now(); }
-    }
-    const brg = pathBearingAt(path, dNat);
-    const sh = outdoor.shown;
-    if (sh) {
-      const p = next && next.d > sh.d ? Math.max(0, Math.min(1, (dNat - sh.d) / (next.d - sh.d))) : 0;
-      const zoom = sh === fr ? 1 + 0.16 * p : 1.16;
-      const fade = Math.min(1, (performance.now() - outdoor.fadeAt) / 450);
-      const pv = outdoor.prev;
-      if (pv && fade < 1 && photoReady(getPhoto(pv.f))) drawPhoto(ctx, getPhoto(pv.f), pv.f, brg, W, H, 1.16, 1);
-      drawPhoto(ctx, getPhoto(sh.f), sh.f, brg, W, H, zoom, pv ? fade : 1);
-      const dt = sh.f.date ? new Date(sh.f.date) : null;
-      let t = '📷 ' + (sh.f.who ? sh.f.who + ' · ' : '') + (dt && !isNaN(dt) ? dt.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' }) + ' · ' : '') + 'Panoramax';
-      if (fr && !fr.f) t += ' — pas de photo sur ce tronçon';
-      if (!path.snapped) t += ' — tracé approximatif';
-      note.textContent = t;
-    } else {
-      note.textContent = 'Photos : Panoramax';
-      if (cur && cur.err) msg('Photos indisponibles (' + cur.err + ')\nNouvel essai dans quelques secondes…');
-      else if (Array.isArray(cur) && !cur.some(f => f.f)) msg('Pas encore de photo de rue sur ce tronçon.\nElles apparaîtront plus loin si la rue a été photographiée.');
-      else msg('Chargement des photos de la rue…');
-    }
-  }
 
   /* ---------- Décor 3D (dossier decor3d, repris de Vélo Maison) ----------
      Chargé seulement quand on choisit ce mode. Voir decor3d/LISEZMOI.md. */
@@ -3871,7 +3675,7 @@ ${pts}
 
   function decorKey() { return state.route ? routeKey() + '|' + Math.round(state.route.totalM) + (state.route.id ? '' : '|' + state.route.totalGainM) : ''; }
 
-  // Vrais tracés des parcours de la liste, partagés par le décor, les photos et le profil IGN
+  // Vrais tracés des parcours de la liste, partagés par le décor et le profil IGN
   let tracesLoad = null;
   function loadTraces() {
     return tracesLoad = tracesLoad || fetch('./decor3d/dist/parcours.json?v=' + DECOR_VERSION)
@@ -3883,11 +3687,20 @@ ${pts}
     return decor.loading = decor.loading || (async () => {
       const m = await import('./decor3d/dist/decor.js?v=' + DECOR_VERSION);
       decor.paths = await loadTraces();
-      decor.it = new m.Decor(decorCanvas, { onStatus: t => { if (outdoor.mode === '3d') setOutdoorStatus(t); updateDecorNote(); }, onProfile: useDecorProfile });
+      decor.it = new m.Decor(decorCanvas, { onStatus: t => { if (outdoor.mode === '3d') setOutdoorStatus(t); if (/^Décor 3D arrêté/.test(t)) showFlat(true); updateDecorNote(); }, onProfile: useDecorProfile });
       decor.it.setView(outdoorCfg.decorView);
       decor.it.setTime(outdoorCfg.decorTime);
       decor.it.setQuality(outdoorCfg.decorQuality);
     })().catch(e => { decor.loading = null; throw e; });
+  }
+
+  // Sans décor 3D (pas de réseau, téléphone sans 3D), l'animation simple prend sa place
+  function showFlat(on) {
+    outdoor.flat = on;
+    const flat = on && outdoor.mode === '3d';
+    document.getElementById('outdoorWrap').style.display = flat ? 'none' : '';
+    worldCanvas.style.display = flat ? '' : 'none';
+    if (flat) resizeCanvases();
   }
 
   async function startDecor() {
@@ -3895,6 +3708,7 @@ ${pts}
       if (!decor.it) setOutdoorStatus('Chargement du décor 3D…');
       await openDecor();
       if (outdoor.mode !== '3d' || !state.route) return;
+      showFlat(false);
       const r = state.route, path = r.path || (r.id && decor.paths[r.id]) || null;
       // parcours Cuvry / Moselle : altitudes lues dans le relief du décor ; GPX et parcours générés : celles du parcours
       const profile = r.id ? null : r.segments.map(s => [s.distM, s.elev]);
@@ -3902,6 +3716,7 @@ ${pts}
       await decor.it.load({ key: decorKey(), name: r.name, totalM: r.totalM, path, profile });
       updateDecorNote();
     } catch (e) {
+      showFlat(true);
       if (outdoor.mode === '3d') setOutdoorStatus('Décor 3D indisponible (' + e.message + '). Vérifiez le réseau, puis touchez à nouveau « Décor 3D ».');
     }
   }
@@ -3911,7 +3726,7 @@ ${pts}
     const id = key.split('|')[0], def = REAL_ROUTES.find(r => r.id === id);
     if (!def) return;
     decor.profiles[id] = profile;
-    if (outdoor.mode === '3d' && key === decorKey() && state.distanceM < 1 && !state.running) loadRoute(decorRoute(def));
+    if (outdoor.mode === '3d' && key === decorKey() && state.distanceM < 1 && !state.running) refreshRoute(decorRoute(def));
   }
   function decorRoute(def) {
     const r = buildRouteFromProfile(def, decor.profiles[def.id], true);
@@ -3926,7 +3741,7 @@ ${pts}
     return { d: ghostDistAt(g, t), speedMs: state.running ? Math.max(0, ghostDistAt(g, t + 2) - ghostDistAt(g, Math.max(0, t - 2))) / Math.min(4, t + 2) : 0 };
   }
   function updateDecor() {
-    if (decor.it) decor.it.update(state.distanceM, state.running ? state.speedKmh / 3.6 : 0, ghostNow());
+    if (decor.it) decor.it.update(routePos(), state.running ? state.speedKmh / 3.6 : 0, ghostNow());
   }
   function updateDecorNote() {
     if (outdoor.mode === '3d') document.getElementById('ovNote').textContent = decor.it && decor.it.real ? '© IGN · © contributeurs OpenStreetMap' : '';
@@ -3940,92 +3755,7 @@ ${pts}
   function setDecorQuality(q) { saveOutdoorSetting('decorQuality', q); if (decor.it && decor.it.setQuality(q) && outdoor.mode === '3d') startDecor(); }
   function setDecorTime(t) { saveOutdoorSetting('decorTime', t); if (decor.it) decor.it.setTime(t); }
 
-  /* ---------- Vidéos ---------- */
-  // Vidéos vérifiées (déc. 2026) : course à pied filmée en courant, intégrables, vitesse de tournage donnée dans le titre par l'auteur.
-  const VIDEO_CATALOG = [
-    { id: 'nnB69w6i1Tc', kmh: 8, km: 11, name: 'Saint-Tropez', info: 'Var, bord de Méditerranée' },
-    { id: 'LtD874Npm-0', kmh: 8, km: 8, name: 'La Baule', info: 'Loire-Atlantique, 5 miles' },
-    { id: 'JXthxn8OzPA', kmh: 9, km: 7.5, name: 'Étang Saint-Nicolas, Angers', info: 'Maine-et-Loire' },
-    { id: '7slx91lXtgE', kmh: 9, km: 5, name: 'Lac de Maine, Angers', info: 'Maine-et-Loire' },
-    { id: 'rP4DWse8v_M', kmh: 9, km: 16, name: 'Tout Angers Bouge (course)', info: 'Course officielle de 2015, au milieu des coureurs' }
-  ];
-  function renderVideoCatalog() {
-    const el = document.getElementById('ovCatalog');
-    if (!el) return;
-    el.innerHTML = VIDEO_CATALOG.map(v => `<div class="route-item${outdoor.ytId === v.id ? ' active' : ''}" onclick="loadYouTube('${v.id}', 0)">
-        <div><div class="route-name">${v.name}</div>
-        <div class="route-meta">${v.km} km • filmée à ${v.kmh} km/h (${formatPace(v.kmh)} /km)<br>${v.info}</div></div>
-        <span class="route-tag">${v.kmh} km/h</span></div>`).join('');
-  }
-  function parseYouTube(s) {
-    s = (s || '').trim();
-    if (/^[\w-]{11}$/.test(s)) return { id: s, start: 0 };
-    try {
-      const u = new URL(s);
-      let id = null;
-      if (/youtu\.be$/.test(u.hostname)) id = u.pathname.slice(1, 12);
-      else if (u.searchParams.get('v')) id = u.searchParams.get('v');
-      else { const m = u.pathname.match(/\/(embed|shorts|live|v)\/([\w-]{11})/); if (m) id = m[2]; }
-      if (!id || !/^[\w-]{11}$/.test(id)) return null;
-      const t = u.searchParams.get('t') || u.searchParams.get('start') || '0';
-      const mm = String(t).match(/^(?:(\d+)h)?(?:(\d+)m)?(\d+)?s?$/);
-      const start = mm ? (+(mm[1] || 0)) * 3600 + (+(mm[2] || 0)) * 60 + (+(mm[3] || 0)) : 0;
-      return { id, start };
-    } catch (e) { return null; }
-  }
-  let ytApiPromise = null;
-  function loadYTApi() {
-    if (window.YT && window.YT.Player) return Promise.resolve();
-    if (ytApiPromise) return ytApiPromise;
-    ytApiPromise = new Promise((resolve, reject) => {
-      window.onYouTubeIframeAPIReady = () => resolve();
-      const s = document.createElement('script');
-      s.src = 'https://www.youtube.com/iframe_api';
-      s.onerror = () => { ytApiPromise = null; reject(new Error('YouTube injoignable')); };
-      document.head.appendChild(s);
-    });
-    return ytApiPromise;
-  }
-  function ytErrorText(code) {
-    if (code === 101 || code === 150 || code === 153) return '❌ Le propriétaire de cette vidéo interdit sa lecture en dehors de YouTube : choisissez-en une autre.';
-    if (code === 100) return '❌ Vidéo introuvable ou privée.';
-    if (code === 2) return '❌ Lien YouTube invalide.';
-    return '❌ Lecture YouTube impossible (erreur ' + code + ').';
-  }
-  async function loadYouTube(id, start) {
-    outdoor.ytId = id;
-    renderVideoCatalog();
-    document.getElementById('ovFilmed').value = filmedKmh();
-    outdoorCfg.lastYt = id;
-    rememberRouteOutdoor();
-    document.getElementById('ovYtUrl').value = 'https://youtu.be/' + id;
-    setOutdoorStatus('Chargement de la vidéo…');
-    try { await loadYTApi(); } catch (e) { setOutdoorStatus('❌ YouTube injoignable (hors ligne ?).'); return; }
-    if (outdoor.yt) {
-      outdoor.yt.cueVideoById({ videoId: id, startSeconds: start || 0 });
-      applyVideoSound();
-      setOutdoorStatus('Vidéo prête : elle démarre quand vous courez.');
-      return;
-    }
-    outdoor.yt = new YT.Player('ytHolder', {
-      width: '100%', height: '100%', videoId: id,
-      playerVars: { playsinline: 1, rel: 0, start: start || 0 },
-      events: {
-        onReady: () => { outdoor.ytReady = true; applyVideoSound(); setOutdoorStatus('Vidéo prête : elle démarre quand vous courez.'); },
-        onError: e => setOutdoorStatus(ytErrorText(e.data))
-      }
-    });
-  }
-  function loadYouTubeFromInput() {
-    const v = parseYouTube(document.getElementById('ovYtUrl').value);
-    if (!v) { setOutdoorStatus('❌ Lien YouTube non reconnu (ex. https://youtu.be/xxxxxxxxxxx).'); return; }
-    loadYouTube(v.id, v.start);
-  }
-  function pasteYouTube() {
-    if (!navigator.clipboard || !navigator.clipboard.readText) { setOutdoorStatus('Collez le lien dans la case puis OK.'); return; }
-    navigator.clipboard.readText().then(t => { document.getElementById('ovYtUrl').value = t; loadYouTubeFromInput(); })
-      .catch(() => setOutdoorStatus('Collez le lien dans la case puis OK.'));
-  }
+  /* ---------- Vidéo du téléphone ---------- */
   function loadLocalVideo(ev) {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
@@ -4040,19 +3770,16 @@ ${pts}
   function applyVideoSound() {
     const on = !!outdoorCfg.sound;
     localVideo.muted = !on;
-    if (outdoor.yt && outdoor.ytReady) { if (on) outdoor.yt.unMute(); else outdoor.yt.mute(); }
   }
 
   // Vitesse du vidéaste : mémorisée pour chaque vidéo (réglable avec 🐢 / 🐇 / 🎯)
   function videoKey() {
-    if (outdoor.mode === 'yt' && outdoor.ytId) return 'yt:' + outdoor.ytId;
     if (outdoor.mode === 'local' && outdoor.localName) return 'file:' + outdoor.localName;
     return null;
   }
   function filmedKmh() {
     const k = videoKey();
-    const cat = outdoor.mode === 'yt' && VIDEO_CATALOG.find(v => v.id === outdoor.ytId);
-    return (k && outdoorCfg.filmed && outdoorCfg.filmed[k]) || (cat && cat.kmh) || outdoorCfg.filmedKmh || 10;
+    return (k && outdoorCfg.filmed && outdoorCfg.filmed[k]) || outdoorCfg.filmedKmh || 10;
   }
   function setFilmedKmh(v) {
     v = Math.round(Math.max(2, Math.min(30, v)) * 10) / 10;
@@ -4085,96 +3812,44 @@ ${pts}
         if (localVideo.paused) localVideo.play().catch(() => {});
       } else if (!localVideo.paused) localVideo.pause();
       note.textContent = moving ? info(r) : 'En pause : la vidéo repart avec le tapis';
-    } else if (outdoor.mode === 'yt' && outdoor.ytReady && outdoor.yt.getPlayerState) {
-      const p = outdoor.yt, st = p.getPlayerState();
-      const now = performance.now();
-      let r = p.getPlaybackRate ? p.getPlaybackRate() : 1;
-      // Vitesse fine (pas de 0,05) si le lecteur l'accepte, sinon le palier YouTube le plus proche
-      const rates = (p.getAvailablePlaybackRates && p.getAvailablePlaybackRates()) || [1];
-      if (outdoor.ytFine === undefined && outdoor.ytAsked && now - outdoor.ytSetAt > 600 && st === 1) {
-        outdoor.ytFine = Math.abs(r - outdoor.ytAsked) < 0.01;
-      }
-      if (moving) {
-        const fine = Math.max(0.25, Math.min(2, Math.round(ratio * 20) / 20));
-        const target = outdoor.ytFine === false ? rates.reduce((a, b) => Math.abs(b - ratio) < Math.abs(a - ratio) ? b : a, 1) : fine;
-        if (Math.abs(r - target) > 0.01 && now - (outdoor.ytSetAt || 0) > 700) {
-          p.setPlaybackRate(target);
-          if (outdoor.ytFine === undefined) outdoor.ytAsked = rates.some(x => Math.abs(x - target) < 0.001) ? null : target;
-          outdoor.ytSetAt = now;
-        }
-        if (st !== 1 && st !== 3) p.playVideo();
-          } else if (st === 1) p.pauseVideo();
-      note.textContent = moving ? info(r) + (ratio > 2.05 ? ' — YouTube plafonne à ×2' : '') + (outdoor.ytFine === false ? ' (paliers YouTube de 0,25)' : '') : 'En pause : la vidéo repart avec le tapis';
     }
   }
 
   function updateOutdoorHud() {
-    if (outdoor.mode === 'off') return;
     syncOutdoorVideo();
     const g = bleConnected ? state.treadmillIncline : state.currentGrade;
     if (outdoor.mode === '3d') {
       document.getElementById('ovHud').innerHTML =
         `<span class="big">${formatPace(state.speedKmh)} /km</span><span>${state.speedKmh.toFixed(1)} km/h</span>` +
-        `<span>${(state.distanceM / 1000).toFixed(2)} km</span><span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
+        `<span>${(state.distanceM / 1000).toFixed(2)} km</span>${state.moved ? `<span>📍 km ${fmtKm(routePos(), 1)}</span>` : ''}<span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
       return;
     }
     document.getElementById('ovHud').innerHTML =
       `<span>${state.speedKmh.toFixed(1)} km/h</span><span>${formatPace(state.speedKmh)} /km</span>` +
-      `<span>${(state.distanceM / 1000).toFixed(2)} km</span><span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
+      `<span>${(state.distanceM / 1000).toFixed(2)} km</span>${state.moved ? `<span>📍 km ${fmtKm(routePos(), 1)}</span>` : ''}<span>${formatTime(state.elapsedSec)}</span><span>${(+g || 0).toFixed(1)} %</span>`;
   }
 
   /* ---------- Choix du mode ---------- */
-  function rememberRouteOutdoor() {
-    if (state.route && (state.route.id || state.route.path)) {
-      outdoorCfg.byRoute[routeKey()] = { mode: outdoor.mode, yt: outdoor.mode === 'yt' ? outdoor.ytId : null };
-    }
-    saveOutdoorCfg();
-  }
   function setOutdoorMode(m) {
     outdoor.mode = m;
-    outdoorCfg.mode = m;
-    rememberRouteOutdoor();
+    const video = m === 'local';
     document.querySelectorAll('.ov-modes .btn').forEach(b => b.classList.toggle('on', b.dataset.ov === m));
-    ['3d', 'photos', 'yt', 'local'].forEach(x => { document.getElementById('ovPanel-' + x).style.display = x === m ? '' : 'none'; });
-    document.getElementById('ovVideoOpts').style.display = (m === 'yt' || m === 'local') ? '' : 'none';
+    ['3d', 'local'].forEach(x => { document.getElementById('ovPanel-' + x).style.display = x === m ? '' : 'none'; });
+    document.getElementById('ovVideoOpts').style.display = video ? '' : 'none';
     document.getElementById('ovFilmed').value = filmedKmh();
-    document.getElementById('ovAdj').style.display = (m === 'yt' || m === 'local') ? '' : 'none';
-    document.getElementById('outdoorWrap').style.display = m === 'off' ? 'none' : '';
-    worldCanvas.style.display = m === 'off' ? '' : 'none';
-    realCanvas.style.display = m === 'photos' ? '' : 'none';
-    decorCanvas.style.display = m === '3d' ? '' : 'none';
-    document.getElementById('ovCam').style.display = m === '3d' ? '' : 'none';
-    document.getElementById('ytBox').style.display = m === 'yt' ? '' : 'none';
-    localVideo.style.display = m === 'local' ? '' : 'none';
+    document.getElementById('ovAdj').style.display = video ? '' : 'none';
+    showFlat(outdoor.flat);
+    decorCanvas.style.display = video ? 'none' : '';
+    document.getElementById('ovCam').style.display = video ? 'none' : '';
+    localVideo.style.display = video ? '' : 'none';
     document.getElementById('ovNote').textContent = '';
-    if (m !== 'yt' && outdoor.yt && outdoor.ytReady) outdoor.yt.pauseVideo();
-    if (m !== 'local') localVideo.pause();
-    setOutdoorStatus('');
-    if (m === 'photos') ensureRoutePath();
+    if (!video) localVideo.pause();
+    setOutdoorStatus(video && !outdoor.localUrl ? 'Choisissez une vidéo du téléphone.' : '');
     if (m === '3d') startDecor(); else if (decor.it) decor.it.show(false);
-    if (m === 'yt') {
-      const saved = outdoorCfg.byRoute[routeKey()];
-      const id = (saved && saved.yt) || outdoor.ytId || outdoorCfg.lastYt;
-      if (id && id !== outdoor.ytId) loadYouTube(id, 0);
-      else if (!id) setOutdoorStatus('Choisissez une vidéo dans la liste.');
-    }
-    if (m === 'local' && !outdoor.localUrl) setOutdoorStatus('Choisissez une vidéo du téléphone.');
-    if (m === 'off') setTimeout(resizeCanvases, 30);
     updateOutdoorHud();
   }
-  // Appelé à chaque chargement de parcours : on reprend le mode mémorisé pour ce parcours
-  function onOutdoorRouteChange() {
-    const key = routeKey();
-    if (outdoor.mode === '3d' && outdoorCfg.byRoute[key] && outdoorCfg.byRoute[key].mode === '3d') { startDecor(); return; }
-    if (key === outdoor.pathKey) return;
-    outdoor.path = null; outdoor.pathKey = null; outdoor.shown = null; outdoor.prev = null;
-    resetPhotoFrames();
-    const saved = outdoorCfg.byRoute[key];
-    if (saved && saved.mode && saved.mode !== outdoor.mode) setOutdoorMode(saved.mode);
-    else if (saved && saved.mode === 'yt' && saved.yt && saved.yt !== outdoor.ytId) loadYouTube(saved.yt, 0);
-    else if (outdoor.mode === 'photos') ensureRoutePath();
-    else if (outdoor.mode === '3d') startDecor();
-  }
+  // Appelé à chaque chargement de parcours
+  function onOutdoorRouteChange() { if (outdoor.mode === '3d') startDecor(); }
   function outdoorFullscreen() {
     const el = document.getElementById('outdoorWrap');
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
@@ -4184,15 +3859,12 @@ ${pts}
     }).catch(() => {});
   }
   function initOutdoor() {
-    document.getElementById('ovSpacing').value = String(outdoorCfg.spacing);
     document.getElementById('ovFilmed').value = outdoorCfg.filmedKmh;
     document.getElementById('ovSound').checked = !!outdoorCfg.sound;
     document.getElementById('decorView').value = outdoorCfg.decorView;
     document.getElementById('decorTime').value = outdoorCfg.decorTime;
     document.getElementById('decorQuality').value = outdoorCfg.decorQuality;
-    renderVideoCatalog();
-    if (outdoorCfg.lastYt) document.getElementById('ovYtUrl').value = 'https://youtu.be/' + outdoorCfg.lastYt;
-    setOutdoorMode(outdoorCfg.mode === 'local' ? 'off' : outdoorCfg.mode);
+    setOutdoorMode('3d');
   }
 
   /* =========================================================
@@ -4243,13 +3915,14 @@ ${pts}
       }
 
       // Fin de parcours automatique (sauf pendant une séance guidée, qui continue sur du plat)
-      if (state.route && state.distanceM >= state.route.totalM && !workoutActive()) {
-        state.distanceM = state.route.totalM;
+      if (state.route && routePos() >= state.route.totalM && !workoutActive()) {
+        state.distanceM = state.route.totalM - state.skipM;
         state.running = false;
         if (!bleConnected) state.speedKmh = 0;
         updateRunButton();
         emit('routeDone', {});
-        alert(`🎉 Bravo ! Parcours "${state.route.name}" terminé en ${formatTime(state.elapsedSec)} !`);
+        alert(state.moved ? `🎉 Bravo ! Arrivée de "${state.route.name}" : ${fmtKm(state.distanceM, 2)} km courus en ${formatTime(state.elapsedSec)} !`
+          : `🎉 Bravo ! Parcours "${state.route.name}" terminé en ${formatTime(state.elapsedSec)} !`);
       }
     }
 
@@ -4273,9 +3946,7 @@ ${pts}
       drawLiveSpark();
     }
 
-    if (outdoor.mode === 'photos') drawOutdoorPhotos();
-    else if (outdoor.mode === '3d') updateDecor();
-    else if (outdoor.mode === 'off') drawWorld();
+    if (outdoor.mode === '3d') { if (outdoor.flat) drawWorld(); else updateDecor(); }
     drawProfile();
     requestAnimationFrame(tick);
   }
@@ -4302,6 +3973,7 @@ ${pts}
   placeLiveBar();
   document.getElementById('hrMaxInput').value = getHRMax();
   document.getElementById('paceInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyPaceInput(); });
+  document.getElementById('posInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyPosInput(); });
   renderPacePresets();
   fillInclineSelects();
   resetWorkoutEditor();

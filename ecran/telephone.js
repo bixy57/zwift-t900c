@@ -41,8 +41,9 @@ function sendTick() {
   const p = workoutActive() ? workoutProgress() : null;
   const hidden = document.visibilityState !== 'visible'; // page cachée : Chrome suspend la course, le PC ne doit pas continuer seul
   link.canal.send('tick', {
-    from: me, run: state.running, hidden, done: !state.running && !!state.route && state.distanceM >= state.route.totalM, ble: bleConnected,
-    d: num(state.distanceM, 1), t: Math.floor(state.elapsedSec), v: state.running && !hidden ? num(state.speedKmh, 2) : 0,
+    from: me, run: state.running, hidden, done: !state.running && !!state.route && routePos() >= state.route.totalM - 1, ble: bleConnected,
+    d: num(routePos(), 1), run_m: num(state.distanceM, 1), moved: state.moved, // position sur le parcours, distance courue
+    t: Math.floor(state.elapsedSec), v: state.running && !hidden ? num(state.speedKmh, 2) : 0,
     g: num(state.currentGrade, 1), climb: Math.round(state.elevGainM),
     hr: hr || null, zone: z && { n: z.z, label: z.label, color: z.color },
     ghost: started ? ghostNow() : null,

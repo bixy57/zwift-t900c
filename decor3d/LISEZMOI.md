@@ -1,7 +1,7 @@
 # Décor 3D
 
 Le mode « 🏙️ Décor 3D » de l'appli reprend le monde 3D de [Vélo Maison](https://github.com/bixy57/V-lo-home) : vraies rues,
-bâtiments, relief et photos aériennes de l'IGN, arbres, monuments. L'appli ne charge ce dossier que si on choisit ce mode.
+bâtiments, relief et photos aériennes de l'IGN, arbres, monuments. C'est la vue par défaut de l'appli ; s'il ne peut pas se charger, une animation simple le remplace.
 
 | Dossier | Contenu |
 | --- | --- |
