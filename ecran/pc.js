@@ -79,10 +79,13 @@ function drawProfile() {
   dot(d, '#fff', 8);
 }
 
+const ran = k => k.run_m ?? k.d;
 function paint() {
   const k = tick;
   $('allure').textContent = pace(k.v); $('vitesse').textContent = fr(k.v, 1);
-  $('dist').textContent = fr(k.d / 1000, 2); $('reste').textContent = `sur ${fr(setup.totalM / 1000, 1)} km`;
+  // Position choisie à la main sur le téléphone : la distance courue n'est plus celle du parcours, on montre les deux
+  $('dist').textContent = fr(ran(k) / 1000, 2);
+  $('reste').textContent = k.moved ? `km courus, au km ${fr(k.d / 1000, 1)} sur ${fr(setup.totalM / 1000, 1)}` : `sur ${fr(setup.totalM / 1000, 1)} km`;
   $('temps').textContent = clock(k.t); $('pente').textContent = fr(k.g, 1) + ' %'; $('montee').textContent = k.climb;
   $('fc').textContent = k.hr || '--'; $('zone').textContent = k.zone ? k.zone.label : 'bpm';
   $('coeur').style.color = k.zone ? k.zone.color : '';
@@ -108,7 +111,7 @@ function note() {
   if (tick && tick.done) t = `🎉 Parcours terminé en ${clock(tick.t)}`;
   else if (silent) t = net.status === 'on' ? 'Téléphone injoignable. L’affichage reprendra tout seul ; le tapis n’est pas touché.' : 'Réseau perdu sur le PC, je réessaie… Le tapis n’est pas touché.';
   else if (tick && tick.hidden) t = 'Rouvrez l’appli sur le téléphone : la course y est suspendue.';
-  else if (tick && !tick.run) t = tick.d >= 1 ? 'En pause' : 'Prêt. Lancez la course sur le téléphone.';
+  else if (tick && !tick.run) t = ran(tick) >= 1 ? 'En pause' : 'Prêt. Lancez la course sur le téléphone.';
   $('note').textContent = t;
 }
 

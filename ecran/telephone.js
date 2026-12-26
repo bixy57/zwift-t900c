@@ -1,7 +1,7 @@
 // Côté téléphone : relie l'appli (index.html) à l'écran PC (pc.html).
 // Sens unique, exprès : le téléphone envoie la course, le PC répond seulement « je suis là ».
 // Aucun message reçu ne touche à la vitesse, à la pente ou au Bluetooth ; si le lien tombe, le tapis continue sans rien changer.
-/* global state, workout, outdoor, decor, outdoorCfg, REAL_ROUTES, DECOR_VERSION */
+/* global state, workout, decor, outdoorCfg, REAL_ROUTES, DECOR_VERSION */
 import { Canal, cleanCode } from './canal.js';
 
 const CODE_KEY = 'zwift_t900c_pc_code', ECO_KEY = 'zwift_t900c_pc_eco';
@@ -41,8 +41,9 @@ function sendTick() {
   const p = workoutActive() ? workoutProgress() : null;
   const hidden = document.visibilityState !== 'visible'; // page cachée : Chrome suspend la course, le PC ne doit pas continuer seul
   link.canal.send('tick', {
-    from: me, run: state.running, hidden, done: !state.running && !!state.route && state.distanceM >= state.route.totalM, ble: bleConnected,
-    d: num(state.distanceM, 1), t: Math.floor(state.elapsedSec), v: state.running && !hidden ? num(state.speedKmh, 2) : 0,
+    from: me, run: state.running, hidden, done: !state.running && !!state.route && routePos() >= state.route.totalM - 1, ble: bleConnected,
+    d: num(routePos(), 1), run_m: num(state.distanceM, 1), moved: state.moved, // position sur le parcours, distance courue
+    t: Math.floor(state.elapsedSec), v: state.running && !hidden ? num(state.speedKmh, 2) : 0,
     g: num(state.currentGrade, 1), climb: Math.round(state.elevGainM),
     hr: hr || null, zone: z && { n: z.z, label: z.label, color: z.color },
     ghost: started ? ghostNow() : null,
@@ -82,9 +83,9 @@ function disconnect() {
 // Le PC dessine déjà la 3D : le téléphone garde les chiffres et économise sa batterie
 let resting = false;
 function saveBattery() {
-  const want = link.live && localStorage.getItem(ECO_KEY) !== '0' && outdoor.mode === '3d';
+  const want = link.live && localStorage.getItem(ECO_KEY) !== '0';
   if (want && decor.it) decor.it.show(false); // répété : changer de parcours relance la 3D
-  else if (resting && !want && outdoor.mode === '3d' && decor.it) decor.it.show(true);
+  else if (resting && !want && decor.it) decor.it.show(true);
   $('outdoorWrap').classList.toggle('sur-pc', want);
   resting = want;
 }
