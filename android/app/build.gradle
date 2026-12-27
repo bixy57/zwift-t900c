@@ -1,0 +1,30 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'io.github.bixy57.tapis'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.bixy57.tapis'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    // La version « debug » contient un tapis simulé (src/debug), pour les essais automatiques.
+    // La version « release » est signée à part : la clé n'est jamais dans le dépôt.
+    buildTypes {
+        debug { applicationIdSuffix '.essai' }
+        release { minifyEnabled false }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true; disable 'OldTargetApi', 'GradleDependency' }
+}
+
+// L'appli embarque les pages du site, telles qu'elles sont dans le dépôt
+def www = tasks.register('copieSite', Sync) {
+    from(rootProject.file('..')) { include 'index.html', 'ecran/**', 'icons/**', 'decor3d/dist/**', 'manifest.webmanifest' }
+    into layout.buildDirectory.dir('site/www')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('site'))
+tasks.configureEach { if (it.name ==~ /(merge|generate|lint|package).*(Assets|Lint|Model|Analyze).*/ || it.name.startsWith('lint')) dependsOn www }
+tasks.named('preBuild') { dependsOn www }

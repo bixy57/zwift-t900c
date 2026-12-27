@@ -1,0 +1,9 @@
+<resources>
+    <color name="fond">#0B1120</color>
+    <style name="Tapis" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:colorAccent">#F97316</item>
+    </style>
+</resources>
