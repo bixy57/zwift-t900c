@@ -21,7 +21,7 @@ adb install -r "$(find apk -name '*debug*.apk')"
 if [ "$api" -ge 31 ]; then adb shell pm grant $P android.permission.BLUETOOTH_CONNECT; fi
 if [ "$api" -ge 33 ]; then adb shell pm grant $P android.permission.POST_NOTIFICATIONS; fi
 # Le décor 3D fait tomber l'émulateur récent, qui n'a pas de carte graphique : il est essayé à part, sur ordinateur
-if [ "$api" -ge 33 ]; then adb shell 'echo "_ --disable-gpu --disable-3d-apis" > /data/local/tmp/webview-command-line'; fi
+if [ "$api" -ge 33 ]; then adb shell 'echo "_ --disable-3d-apis" > /data/local/tmp/webview-command-line'; fi
 adb logcat -c; adb logcat >essai/journal.txt 2>&1 &
 adb shell am start -n $P/io.github.bixy57.tapis.MainActivity --ez simu true --ez fige $fige
 sleep 50; adb exec-out screencap -p >essai/1-appli.png
