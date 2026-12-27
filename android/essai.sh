@@ -4,7 +4,7 @@
 set -euo pipefail
 api=$1 fige=$2; mkdir -p essai
 # Ce qui reste ouvert (émulateur, journal) empêcherait l'étape de se terminer
-trap 'pkill -f qemu-system; pkill -f "adb logcat"; kill $(jobs -p) 2>/dev/null; adb kill-server >/dev/null 2>&1 || true' EXIT
+trap 'code=$?; set +e; pkill -f qemu-system; pkill -f "adb logcat"; kill $(jobs -p) 2>/dev/null; adb kill-server >/dev/null 2>&1; exit $code' EXIT
 exec > >(tee essai/sortie.txt) 2>&1; set -x
 sudo chmod 666 /dev/kvm
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
