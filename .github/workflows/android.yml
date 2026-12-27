@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ api: 34, fige: 'false' }, { api: 34, fige: 'true' }, { api: 30, fige: 'false' }]
+        include: [{ api: 34, fige: 'false' }, { api: 34, fige: 'true' }, { api: 30, fige: 'false' }, { api: 33, fige: 'true' }]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
