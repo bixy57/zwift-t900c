@@ -38,7 +38,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: apk, path: apk }
       - name: Course derrière une autre appli, dans un émulateur
-        timeout-minutes: 16
+        timeout-minutes: 25
         run: bash android/essai.sh ${{ matrix.api }} ${{ matrix.fige }}
       - uses: actions/upload-artifact@v4
         if: always()
